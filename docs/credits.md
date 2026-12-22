@@ -9,6 +9,6 @@
 | Figtree and Shrikhand, including the Romanian glyph subsets | [Figtree OFL](../web/assets/figtree-OFL.txt) · [Shrikhand OFL](../web/assets/shrikhand-OFL.txt) |
 | Optional maps | [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) supply the map data. Map tiles load on demand. [Photon](https://github.com/komoot/photon) supplies place search. |
 
-The five starting dishes and food illustrations come from the author’s [recipe collection](https://github.com/tzekid/recipes). The food images are generated illustrations. The sunflower icon, vignettes and place artwork belong to the project’s design. The screenshots use disposable profiles and sample plans.
+The five starting dishes and food illustrations come from the author’s [recipe collection](../web/cookbook.json). The food images are generated illustrations. The sunflower icon, vignettes and place artwork belong to the project’s design. The screenshots use disposable profiles and sample plans.
 
 The tour uses only local assets. Its screenshots show the running app with fictional data.
