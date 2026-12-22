@@ -13,6 +13,12 @@ The previous Go server already did that. With coding assistance, it became pract
 
 Outings have their own decision versions so a reply can arrive while someone edits the meeting time. A saved venue is copied into its invitation. Changing an address later cannot move an agreed outing.
 
+## Where a private draft becomes a shared recipe
+
+A [single worker](../src/recipe_ai.c) takes a job from SQLite, releases the write lock and calls the provider. It requests structured data with storage disabled. The [validator](../src/drafts.c) rebuilds the recipe from permitted fields and derives grocery quantities from known units. The model has no tools or access to the planner.
+
+Publishing checks the author and draft version, consumes the draft and writes the shared dish and update in one transaction. Covers use a separate identifier. A late picture cannot replace a newer photo or bring back a removed recipe.
+
 ## What runs
 
 | Component | Decision and cost |
@@ -66,7 +72,7 @@ cc -o nob nob.c
 ./nob sanitize
 ```
 
-The native tests drive two fresh browser profiles with virtual passkeys over a local TLS connection. They cover competing edits, agreement changes, notification consent, cooking, a shared recipe, tasks, outings, calendar rotation and recovery. The push receiver and grocery matcher are local test doubles. These tests cannot establish delivery to a physical Lock Screen.
+The native tests drive two fresh browser profiles with virtual passkeys over a local TLS connection. They cover competing edits, agreement changes, notification consent, cooking, [private drafts and shared photos](../tests/drafts.h), tasks, outings, calendar rotation and recovery. The push receiver, recipe provider and grocery matcher are local test doubles. These tests cannot establish delivery to a physical Lock Screen.
 
 On Linux with the SQLite CLI, run `bash tools/measure.sh` after `./nob`. It uses port 19747 on loopback and disposable data. It measures the current checkout. The retired Go executable is outside this repository.
 

@@ -260,7 +260,7 @@ static int house_change(Request *r, J *h) {
     if (eq(op, "stock")) {
         Str id = str(c, "id");
         J *v = get(c, "stock");
-        bool found = false;
+        bool found = kitchen_food(id);
         MEMBERS (recipes, itr, rk)
             if (num(get(VAL(rk), "needs"), id) > 0)
                 found = true;

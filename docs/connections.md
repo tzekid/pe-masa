@@ -2,6 +2,16 @@
 
 The planner, recipes, lists and outings work without these connections. Keep configuration in the service’s private directory and restart it after changes. Never put secrets in the browser settings or a public checkout.
 
+## Recipe drafts
+
+Both people can use this optional, paid connection. Create a [dedicated API key](https://platform.openai.com/api-keys) that can write Responses and request image generation. Set a spending limit on the key. As the service user, save a single line `OPENAI_API_KEY=…` in `$HOME_DATA/openai.env` with permissions `0600`. Restart the service. To turn off generation, remove that file and restart. Handwritten recipes always work.
+
+Allow request bodies of 500 KB for `/api/drafts` and `/api/cover` at the proxy. The [example configuration](../deploy/home.caddy) keeps the 64 KB limit on other routes.
+
+- Making or revising a draft sends the note, any recipe scan, corrections and previous draft to OpenAI. Keyboard dictation supplies text. The server clears the scan when the draft is ready and removes the private draft on publication or discard. Include the database and backups in your privacy planning.
+- Generating a cover sends the dish name, ingredients and steps. A photo chosen as the cover stays on your server. Anyone signed into this household can see a shared cover.
+- The [worker](../src/recipe_ai.c) reserves part of a shared $5 monthly allowance before each request and reconciles it using token counts. The allowance resets each UTC month. The estimate can differ from the provider bill. A request with an unknown outcome keeps its reservation.
+
 ## Shopping in Germany
 
 Set `"rewe": true` in `household.json` for German ingredient labels and links to REWE. Product selection and checkout stay at the store. A product link does not put anything in a cart or check it off the list.

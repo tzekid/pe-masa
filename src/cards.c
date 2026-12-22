@@ -34,6 +34,7 @@ static int edit_card(Request *r, J *h) {
         if (!old)
             return 409;
         del(book, id);
+        RUN("DELETE FROM recipe_covers WHERE id=?", TXT(id));
         RUN("DELETE FROM recipe_notes WHERE dish=?", TXT(id));
         RUN("DELETE FROM updates WHERE target IN (?,?)", TXT(fmt("recipe:%s", id)), TXT(fmt("dish:%s", id)));
         return 200;
@@ -42,6 +43,38 @@ static int edit_card(Request *r, J *h) {
     J *ingredients = get(c, "ingredients"), *steps = get(c, "steps");
     if (!old && yyjson_mut_obj_size(book) >= 48)
         return reject(r, "Your cookbook has 48 recipes. Remove one to add another.");
+    if (get(c, "draft")) {
+        if (old)
+            return 409;
+        J *draft = publish_draft(r, id);
+        if (!draft)
+            return reject(r, "This draft changed. Reopen it from Recipes.");
+        if (get(c, "photo")) {
+            if (!save_plate(draft, id, str(c, "photo")))
+                return reject(r, "Choose a smaller photo.");
+        } else if (recipe_enabled && yes(c, "illustrate"))
+            queue_cover(draft, id);
+        put(book, id, draft);
+        event(r, "card", fmt("dish:%s", id), fmt("%s added a recipe", people[r->actor]), str(draft, "name"));
+        return 200;
+    }
+    if (get(old, "parts") && !get(c, "dish"))
+        return reject(r, "Reopen this recipe to edit its quantities.");
+    if (get(c, "dish")) {
+        J *dish = review_recipe(get(c, "dish"), false);
+        if (!dish)
+            return reject(r, "Check the name, quantities, steps and cooking time.");
+        put(dish, "version", N(r->rev));
+        if (old && IS(str(old, "cover"), "generated", "photo")) {
+            put(dish, "cover", clone_json(get(old, "cover")));
+            put(dish, "tag", clone_json(get(old, "tag")));
+        } else if (old)
+            RUN("DELETE FROM recipe_covers WHERE id=?", TXT(id));
+        put(book, id, dish);
+        event(r, "card", fmt("dish:%s", id),
+              fmt("%s %s a recipe", people[r->actor], old ? "updated" : "added"), str(dish, "name"));
+        return 200;
+    }
     if (!text_ok(name, 64) || strpbrk(name, "\r\n\t") || !integer(get(c, "minutes"), 1, 720))
         return 400;
     if (!recipe_lines(ingredients, 24, 120))
@@ -52,6 +85,11 @@ static int edit_card(Request *r, J *h) {
                   K("ingredients", clone_json(ingredients)), K("steps", clone_json(steps)));
     if (strlen(json(card)) > 6000)
         return reject(r, "Shorten the recipe a little and try again.");
+    if (old && IS(str(old, "cover"), "photo", "generated")) {
+        put(card, "cover", clone_json(get(old, "cover")));
+        put(card, "tag", clone_json(get(old, "tag")));
+    } else if (old)
+        RUN("DELETE FROM recipe_covers WHERE id=?", TXT(id));
     put(book, id, card);
     event(r, "card", fmt("dish:%s", id), fmt("%s %s a recipe", people[r->actor], old ? "updated" : "added"),
           name);

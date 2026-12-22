@@ -26,6 +26,7 @@ static void cleanup(void) {
 static void accept_dialog(Phone *p) {
     click(p, "dialog .foot button.primary");
 }
+#include "drafts.h"
 static void flow(Phone *x, Phone *y) {
     CHECK(yyjson_mut_is_true(
         js(x, "(async()=>{const r=await fetch('/home.js',{cache:'no-store'});const tag=r.headers.get('etag');"
@@ -385,6 +386,7 @@ static void browser_suite(void) {
     }
     puts("PASS Maps link previews without saving, read-only visits renew the session");
     inbox_test(x);
+    assisted_flow(x, y);
     wait_ui(x, "navigator.serviceWorker.controller");
     call(x, "Page.navigate", OBJ(K("url", S("about:blank"))));
     call(y, "Page.navigate", OBJ(K("url", S("about:blank"))));

@@ -1,18 +1,29 @@
 // A household recipe keeps the quantities exactly as someone typed them.
-const personal=id=>id?.startsWith('card-');
+const tasting=id=>id?.startsWith('draft-');
+const personal=id=>id?.startsWith('card-')||tasting(id);
 function indexCards(initial=false){
   if(!initial)for(const id of Object.keys(recipes)){
-    if(!personal(id)||home.book?.[id])continue;
+    if(!personal(id)||tasting(id)||home.book?.[id])continue;
     delete recipes[id];
     if(kitchen.timers.some(t=>t.id===id))continue;
     delete kitchen.progress[id];
     if(kitchen.last===id)kitchen.last='';
     saveKitchen();
   }
-  for(const [id,card] of Object.entries(home.book||{}))recipes[id]={...card,needs:{},image:'notebook'};
+  for(const [id,card] of Object.entries(home.book||{}))recipes[id]={needs:{},...card,image:'notebook'};
 }
 indexCards(true);
+const assisted=!!home.assisted;
+let draftEntries=home.drafts||[];
+function indexDrafts(){
+  for(const d of draftEntries)if(d.state==='ready')recipes['draft-'+d.id]={...d.dish,version:d.version};
+}
+indexDrafts();
 function cardGuide(r){
+  if(r.method)return {
+    ingredients:r.parts.map(p=>[p.item,amountText(p),p.guess?'Suggested amount':'']),
+    steps:r.method.map(s=>({title:s.title,body:s.body,timer:s.minutes?s.title:'',seconds:60*s.minutes}))
+  };
   const steps=r.steps.map((text,i)=>{
     const timing=text.match(/^([1-9]\d{0,2})\s*min\s*[-:]\s*(.+)$/i);
     const title='Step '+(i+1);
@@ -27,6 +38,7 @@ function cardSheet(){
   const {id}=modal, r=home.book?.[id], locked=activeCard(id);
   const title=!r?'New recipe':locked?'Save a copy':'Edit recipe';
   return dialogBody(title,
+    (modal.original?'<details class="original" open><summary>Private note</summary><p>'+esc(modal.original)+'</p></details>':'')+
     (locked?empty('This dish is in your plans. Your changes will go into a new recipe.'):'')+
     `<label class="field"><b class="label">Recipe name</b><input name="recipeName" maxlength="64" required value="${esc(r?.name||'')}" placeholder="Lemon spaghetti"></label>
     <label class="card-duration">Time in minutes <input name="duration" type="number" inputmode="numeric" min="1" max="720" required value="${r?.minutes||''}" placeholder="20"></label>
@@ -52,13 +64,17 @@ function saveCard(form){
   });
 }
 function cardActions(id){
+  if(tasting(id))return '';
   const missing=missingLines(id);
-  const add=missing.length?btn('card-items',icon('bag',18)+'Add '+missing.length+' to groceries','secondary wide',id):empty('These ingredients are on your list.');
-  return add+btn('card-edit',icon('edit',17)+(activeCard(id)?'Save a copy':'Edit recipe'),'plain wide',id);
+  const mapped=Object.keys(recipes[id].needs).length;
+  const add=missing.length?btn('card-items',icon('bag',18)+'Add '+missing.length+(mapped?' extra':'')+' to groceries','secondary wide',id):!mapped?empty('These ingredients are on your list.'):'';
+  return (mapped?empty('Matched ingredients go on the list when you agree on a meal.'):'')+add+
+    btn('card-edit',icon('edit',17)+(activeCard(id)?'Save a copy':'Edit recipe'),'plain wide',id)+pictureActions(id);
 }
 function missingLines(id){
   const present=new Set(home.extras.filter(x=>!x.done).map(x=>x.text.toLocaleLowerCase()));
-  return recipes[id].ingredients.filter(line=>{
+  return recipes[id].ingredients.filter((line,i)=>{
+    if(recipes[id].parts?.[i].food)return false;
     const key=line.toLocaleLowerCase();
     if(present.has(key))return false;
     present.add(key);return true;
@@ -67,9 +83,11 @@ function missingLines(id){
 function cardAction(action,id){
   const r=home.book?.[id];
   if(action==='card-edit'){
+    if(!id&&assisted)return newDraft();
     if(kitchen.timers.some(t=>t.id===id)){
       $('#kitchenAlert').className='hint';$('#kitchenAlert').textContent='Stop the timer before editing this recipe.';return;
     }
+    if(r?.parts)return editDish(id,r);
     show({type:'card',id,version:r?.version||0});return;
   }
   if(action==='card-remove'){
@@ -84,12 +102,4 @@ function cardAction(action,id){
       repaintAfterSheet=true;show();
     });
   }
-}
-function ownRecipes(){
-  const entries=Object.entries(home.book||{}).sort((a,b)=>recipeSort==='time'?a[1].minutes-b[1].minutes:b[1].version-a[1].version);
-  if(!entries.length)return '';
-  return '<div class="own-recipes">'+entries.map(([id,r])=>`<article>
-    ${art('notebook')}<div><a href="/#open=dish:${id}" data-recipe="${id}" class="shelf-link">${esc(r.name)} ${icon('right',16)}</a>
-    <small>${r.minutes} min · ${r.ingredients.length} ${r.ingredients.length===1?'ingredient':'ingredients'}</small></div>
-    ${btn('schedule',icon('plus',17)+'Plan','secondary',id)}</article>`).join('')+'</div>';
 }

@@ -25,3 +25,11 @@ CREATE TABLE IF NOT EXISTS cooking_alerts(
 CREATE TABLE IF NOT EXISTS recipe_notes(rev INTEGER PRIMARY KEY,dish TEXT NOT NULL,variant TEXT NOT NULL,author INTEGER NOT NULL,at INTEGER NOT NULL,body TEXT NOT NULL) STRICT;
 CREATE INDEX IF NOT EXISTS dish_notes ON recipe_notes(dish,rev);
 CREATE TABLE IF NOT EXISTS matches(key TEXT PRIMARY KEY, result TEXT NOT NULL, created INTEGER NOT NULL) STRICT;
+-- Drafts are profile-private and never enter a household snapshot or push payload.
+CREATE TABLE IF NOT EXISTS recipe_drafts(
+ id TEXT PRIMARY KEY, actor INTEGER NOT NULL REFERENCES members(actor), version INTEGER NOT NULL,
+ state TEXT NOT NULL, source TEXT NOT NULL, scan TEXT NOT NULL, dish TEXT NOT NULL,
+ problem TEXT NOT NULL DEFAULT '', updated INTEGER NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS recipe_covers(
+ id TEXT PRIMARY KEY, tag TEXT NOT NULL, state TEXT NOT NULL, photo BLOB) STRICT;
+CREATE TABLE IF NOT EXISTS recipe_usage(month TEXT PRIMARY KEY, micros INTEGER NOT NULL) STRICT;

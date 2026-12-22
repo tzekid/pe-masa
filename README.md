@@ -10,7 +10,7 @@ Suggest menemen for dinner at seven. When you both agree, the eggs, tomatoes and
 
 If someone suggests a change, the last agreed plan stays on the calendar until the other person accepts. You can also [save a place](https://pe-masa.plosca.ru/#place-note), [plan a visit](https://pe-masa.plosca.ru/#outing) or [assign a task](https://pe-masa.plosca.ru/#today-task).
 
-The five built-in dishes calculate groceries for you. For your own recipes, paste the ingredients and steps, then add what you need to the list. On an [iPad](https://pe-masa.plosca.ru/#countertop), the checklist stays beside the current step.
+Write a recipe by hand or [turn a note or photo into a private draft](docs/using.md#keep-your-own-recipes). Cook it once, adjust the amounts and save it for both of you. On an [iPad](https://pe-masa.plosca.ru/#countertop), the checklist stays beside the current step.
 
 ## Run it for two people
 

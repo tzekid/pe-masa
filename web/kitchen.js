@@ -160,7 +160,7 @@ function syncKitchen(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncKitchen();else{clearTimeout(kitchenInterval);keepScreen()}});
 function openKitchen(id,steps=false,step){
   if(personal(id)&&!kitchen.timers.some(t=>t.id===id)){
-    if(!home.book?.[id]){kitchen.last='';delete kitchen.progress[id];saveKitchen();closeSheet();notify('That recipe was removed.');return}
+    if(!recipes[id]){kitchen.last='';delete kitchen.progress[id];saveKitchen();closeSheet();notify('That recipe was removed.');return}
     if(kitchen.progress[id]?.edition?.version!==recipes[id].version)delete kitchen.progress[id];
   }
   const p=kitchen.progress[id]??={checked:[],step:0,edition:personal(id)?recipes[id]:undefined,version:recipes[id].version};
@@ -168,18 +168,23 @@ function openKitchen(id,steps=false,step){
   if(steps){kitchen.last=id;saveKitchen()}
   show({type:'kitchen',id,steps,v:variant(id)});
 }
+function cookingPicture(id,r){
+  const picture=recipes[id]?.cover;
+  const status=picture==='painting'?'Making a cover…':picture==='failed'?'Cover unavailable':picture==='generated'?'Generated cover':'';
+  return `<div class="cook-image">${img(id,'dish')}<b>${icon('clock',16)} ${r.minutes} min${r.servings?' · Serves '+r.servings:''}</b>${status?'<small>'+status+'</small>':''}</div>`;
+}
 function kitchenSheet(){
   const {id,steps}=modal,g=recipeGuide(id),p=kitchen.progress[id],r=p.edition||recipes[id];
-  const changed=personal(id)&&home.book?.[id]?.version!==r.version;
+  const changed=personal(id)&&recipes[id]?.version!==r.version;
   const step=g.steps[p.step],n=g.steps.length;
-  const tabs=`<div class="switcher cook-tabs">${[wide.matches&&steps?'Overview':'Ingredients','Steps'].map((v,i)=>btn('k-view',v,'',i,'aria-pressed="'+(!!i===steps)+'"')).join('')}${notesButton(id)}</div>`;
-  const top=`<div class="cook-image">${img(id,'dish')}<b>${icon('clock',16)} ${r.minutes} min</b></div>`;
+  const tabs=`<div class="switcher cook-tabs">${[wide.matches&&steps?'Overview':'Ingredients','Steps'].map((v,i)=>btn('k-view',v,'',i,'aria-pressed="'+(!!i===steps)+'"')).join('')}${tasting(id)?'':notesButton(id)}</div>`;
+  const top=cookingPicture(id,r);
   const list=g.ingredients.map(([name,amount,note],i)=>`<li><label><input type="checkbox" data-ingredient="${i}" ${p.checked.includes(i)?'checked':''}>
    <span>${esc(name)}${note?'<small>'+esc(note)+'</small>':''}</span><b>${esc(amount)}</b></label></li>`).join('');
   const [kcal,protein,carbs,fat]=r.half||[];
   const adjust=personal(id)||['tantuni','pork'].includes(id)?'':`<details class="adjust-recipe" ${modal.adjust?'open':''}><summary>Adjust recipe <span>${portion(id)}</span></summary>${controls(modal.v)}</details>`;
   const macros=`<div class="cook-nutrition"><b>${kcal} kcal per ${id==='tantuni'?'2 wraps':'half pan'}</b><small>${protein} g protein · ${carbs} g carbs · ${fat} g fat</small></div>`;
-  const details=personal(id)?`<section class="prep"><ul>${list}</ul></section>${changed?empty('This recipe changed. Finish your timer to see the latest version.'):cardActions(id)}`:`${adjust}<section class="prep"><h3>${id==='tantuni'?'For 4 wraps':'For the whole pan'}</h3>
+  const details=personal(id)?`<section class="prep">${r.cue?'<p class="cook-cue">'+esc(r.cue)+'</p>':''}<ul>${list}</ul>${dishNutrition(r)}</section>${changed?empty('This recipe changed. Finish your timer to see the latest version.'):cardActions(id)}`:`${adjust}<section class="prep"><h3>${id==='tantuni'?'For 4 wraps':'For the whole pan'}</h3>
    <ul>${list}</ul>${macros}${site.cookbook?link(site.cookbook+id+'.html','Open in the cookbook','plain wide'):''}</section>`;
   const active=kitchen.timers.some(t=>t.id===id&&t.step===p.step);
   const timers=kitchen.timers.map((t,i)=>`<div class="clock-row">
@@ -195,7 +200,7 @@ function kitchenSheet(){
     <h3>${esc(step.title)}</h3><p>${esc(step.body)}</p>${start}${upNext}</section>${peek}</div>`;
   const actions=steps?btn('k-prev',icon('back',20),'square','','aria-label="Previous step"'+(p.step?'':' disabled'))+
     btn(p.step+1<n?'k-next':'k-finish',p.step+1<n?'Next step '+icon('right',18):'Finish cooking','primary wide'):
-    (changed?'':btn('k-plan','Plan','secondary',id))+btn('k-view',p.step?'Resume cooking':'Start cooking','primary wide',1);
+    (changed?'':tasting(id)?btn('draft-open','Back to draft','secondary',id):btn('k-plan','Plan','secondary',id))+btn('k-view',p.step?'Resume cooking':'Start cooking','primary wide',1);
   return dialogBody(esc(r.name),(!steps?top:'')+tabs+(steps?body:details),
     `<div class="foot kitchen-foot"><div id="kitchenAlert" role="status" class="sr-only"></div>${timers}${timers?'<small id="alarmHint"></small>':''}<div class="line">${actions}</div></div>`);
 }
@@ -231,7 +236,7 @@ function kitchenAction(action,value){
       if(kitchen.timers.some(t=>t.id===id)){
         $('#kitchenAlert').className='hint';$('#kitchenAlert').textContent='Stop or dismiss this recipe’s timers first.';return;
       }
-      delete kitchen.progress[id];if(kitchen.last===id)kitchen.last='';saveKitchen();closeSheet();return;
+      delete kitchen.progress[id];if(kitchen.last===id)kitchen.last='';saveKitchen();if(tasting(id)&&draftFor(id)?.state==='ready')return openDraft(id,true);closeSheet();return;
     case 'k-start':
       if(kitchen.timers.length>=2||kitchen.timers.some(timer=>timer.id===id&&timer.step===p.step))return;
       unlockAudio();
@@ -243,7 +248,7 @@ function kitchenAction(action,value){
       if(!t||alerting.has(t))return;
       if(t.alert&&!t.done)setTimerAlert(t,false);
       kitchen.timers.splice(+value,1);
-      if(personal(id)&&!home.book?.[id]&&!kitchen.timers.some(t=>t.id===id)){
+      if(personal(id)&&!recipes[id]&&!kitchen.timers.some(t=>t.id===id)){
         delete kitchen.progress[id];kitchen.last='';saveKitchen();closeSheet();notify('That recipe was removed.');return;
       }
       break;

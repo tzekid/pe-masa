@@ -121,7 +121,7 @@ function invitation(key,m) {
     ? btn('yes',icon('check',22)+words.accept,'primary wide')
     : custom?'':cookbook(id,icon('recipes')+'Start cooking','primary wide',true);
   const lead=pending ? (words.describe ? esc(mealName(meal))+' · '+time : (custom?'At ':'Serve at ')+time) : custom?'Agreed for '+time:'Start at '+startTime(meal);
-  const groceriesLink = !pending && personal(id)?cookbook(id,'Review ingredients','shopping'):!pending && !custom ? btn('shopping',
+  const groceriesLink = !pending && personal(id)&&missingLines(id).length?cookbook(id,'Review ingredients','shopping'):!pending && !custom ? btn('shopping',
     icon('bag',22)+`<span><b>Groceries</b><small>${esc(delta || listSummary())}</small></span>`+icon('right',19),'shopping') : '';
   return `<article class="invite ${pending?'pending':'settled'}${words?.changes || m.agreed && pending?' changing':''}">
     ${custom?'<div class="custom-meal">'+art('bistro')+'</div>':mealPhoto(id,pending)}
@@ -220,18 +220,21 @@ function schedule(){
 }
 let nutritionOpen=false,recipeSort='usual';
 function recipesView() {
-  const sorted=defaults.slice();
-  if(recipeSort==='time')sorted.sort((a,b)=>recipes[a].minutes-recipes[b].minutes);
-  if(recipeSort==='protein')sorted.sort((a,b)=>recipes[b].half[1]-recipes[a].half[1]);
-  const covers=sorted.map(id=>{
-    const r=recipes[id],portionName=id==='tantuni'?'2 wraps':'half pan';
-    const [cal,protein,carbs,fat]=r.half;
-    return `<article>
-      <div class="photo">${img(id,'dish')}<span class="duration" data-batch=" · ${portion(id)}">${icon('clock',15)} ${r.minutes} min</span></div>
+  const personalIDs=Object.keys(home.book||{}).sort((a,b)=>recipes[b].version-recipes[a].version);
+  const items=[...personalIDs,...defaults].map(id=>({id,r:recipes[id],macros:recipes[id].half||servingMacros(recipes[id])}));
+  if(recipeSort==='time')items.sort((a,b)=>a.r.minutes-b.r.minutes);
+  if(recipeSort==='protein')items.sort((a,b)=>(b.macros?.[1]??-1)-(a.macros?.[1]??-1));
+  const covers=items.map(({id,r,macros})=>{
+    const own=personal(id),portionName=own?'serving':id==='tantuni'?'2 wraps':'half pan';
+    const batch=own&&!r.servings?r.ingredients.length+(r.ingredients.length===1?' ingredient':' ingredients'):portion(id);
+    const description=r.cover==='painting'?'Making cover…':r.cover==='failed'?'Cover unavailable':
+      macros?(own?'≈ ':'')+macros[0]+' kcal per '+portionName:batch;
+    return `<article${own?' class="own-recipes"':''}>
+      <div class="photo">${img(id,'dish',own)}<span class="duration" data-batch=" · ${batch}">${icon('clock',15)} ${r.minutes} min</span></div>
       <h2><a class="shelf-link" href="/#open=dish:${id}" data-recipe="${id}" aria-label="Open ${esc(r.name)} recipe">${esc(r.name)} ${icon('right',15)}</a></h2>
-      <p>${cal} kcal per ${portionName}</p>
-      <dl ${nutritionOpen?'':'hidden'}>${[['Protein',protein],['Carbs',carbs],['Fat',fat]].map(([label,g])=>'<div><dt>'+label+'</dt><dd>'+g+' g</dd></div>').join('')}</dl>
-      <div class="line"><small><span>Full recipe</span>${portion(id)}</small>${notesButton(id)}${btn('schedule',icon('plus',17)+'Plan','secondary',id,'aria-label="Plan '+esc(r.name)+'"')}</div>
+      <p>${description}</p>
+      ${macros?`<dl ${nutritionOpen?'':'hidden'}>${['Protein','Carbs','Fat'].map((label,i)=>'<div><dt>'+label+'</dt><dd>'+macros[i+1]+' g</dd></div>').join('')}</dl>`:''}
+      <div class="line"><small>${description===batch?'':'<span>Full recipe</span>'+batch}</small>${notesButton(id)}${btn('schedule',icon('plus',17)+'Plan','secondary',id,'aria-label="Plan '+esc(r.name)+'"')}</div>
     </article>`;
   });
   return `<section class="library">
@@ -239,6 +242,6 @@ function recipesView() {
       ${btn('nutrition','Nutrition'+icon('down',16),'secondary','','aria-pressed="'+nutritionOpen+'" aria-expanded="'+nutritionOpen+'" aria-controls="covers"')}
     </div>
     <div class="recipe-sort" role="group" aria-label="Recipe order">${[['usual','All'],['time','Quickest'],['protein','Most protein']].map(([value,label])=>btn('sort-recipes',label,'chip',value,'aria-pressed="'+(value===recipeSort)+'"')).join('')}</div>
-    ${ownRecipes()}<div id="covers" class="cards">${covers.join('')}</div>
+    <div id="drafts">${draftList()}</div><div id="covers" class="cards">${covers.join('')}</div>
   </section>`;
 }

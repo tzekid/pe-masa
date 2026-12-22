@@ -19,7 +19,7 @@ function reviewNotice(){
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   let affected=false;
   const draft=type==='tripEdit'||type==='tripStop'?modal:type==='tripPick'?modal.draft:null;
-  if(type==='card'||type==='removeCard'){
+  if(type==='card'||type==='removeCard'||(type==='dishEdit'&&!tasting(modal.id))){
     affected=!!modal.id&&(!same(home.book?.[modal.id],deferred.book?.[modal.id])||!same(home.meals,deferred.meals));
     if(affected)waitingReview=true;
   }else if(draft){
@@ -35,7 +35,7 @@ function reviewNotice(){
   else if(type==='stock')affected=!same(home.stock[modal.id],deferred.stock[modal.id])||!same(home.meals,deferred.meals);
   else if(type==='basket')affected=!same(home.stock,deferred.stock)||!same(home.extras,deferred.extras)||!same(home.meals,deferred.meals);
   if(!affected&&!waitingReview)return;
-  if(type==='editor'||type==='card'||type==='removeCard'){
+  if(type==='editor'||type==='card'||type==='removeCard'||(type==='dishEdit'&&!tasting(modal.id))){
     waitingReview=true;
     sheet.querySelectorAll('.foot button.primary').forEach(button=>button.disabled=true);
   }
@@ -46,7 +46,7 @@ function reviewNotice(){
   if(archive)archive.disabled=true;
   const footer=sheet.querySelector('.modal-head');
   if(sheet.querySelector('.stale'))return;
-  const text=modal.type==='card'?[...sheet.querySelectorAll('input,textarea')].map(e=>e.value).join('\n'):modal.type==='manual'?modal.text:modal.type==='editor'&&modal.v?.group==='custom'?modal.name:draft?.message||(modal.type==='placeEdit'?modal.note:'');
+  const text=['card','dishEdit'].includes(modal.type)?[...sheet.querySelectorAll('input,textarea')].map(e=>e.value).join('\n'):modal.type==='manual'?modal.text:modal.type==='editor'&&modal.v?.group==='custom'?modal.name:draft?.message||(modal.type==='placeEdit'?modal.note:'');
   const clipboard=text?.trim()?`<details><summary>Save your text</summary><textarea readonly rows="2" aria-label="Your draft">${esc(text)}</textarea>${btn('keep-text','Copy draft','plain')}</details>`:'';
   footer.insertAdjacentHTML('afterend',`<div role="status" class="stale">${esc(deferred.updates.find(x=>x.rev>home.revision)?.title||'The plan changed')}. ${modal.type==='basket'?'Reopen to check quantities.':'Your edit is still here.'} ${btn('review',modal.type==='basket'?'Refresh basket':'See latest and close edit','plain')}${clipboard}</div>`);
 }
@@ -64,6 +64,19 @@ function receive(state){
   }
   const known=deferred?.revision||home.revision;
   if (state.revision>known)newNotice(state,known);
+  if(!working&&modal?.type==='kitchen'&&personal(modal.id)){
+    const id=modal.id,prior=recipes[id],next=state.book?.[id];
+    if(next&&prior?.version===next.version&&(prior.cover!==next.cover||prior.tag!==next.tag)){
+      // Only replace the picture. Keep the current step, focus and running timers.
+      recipes[id]={...prior,cover:next.cover,tag:next.tag};
+      const photo=sheet.querySelector('.cook-image');
+      if(photo){
+        photo.outerHTML=cookingPicture(id,recipes[id]);
+        const controls=sheet.querySelector('.cover-actions');
+        if(controls)controls.outerHTML=pictureActions(id);
+      }
+    }
+  }
   if(!working && state.placeRevision!==home.placeRevision && screenTab!=='Places' &&
      ['meals','stock','tasks','extras','outings','book'].every(k=>JSON.stringify(home[k])===JSON.stringify(state[k]))){
     deferred=null;applyUpdate(state);if(modal?.type==='updates')show();return;
@@ -154,7 +167,7 @@ async function commit(change,after=()=>render()){
   try {
     let source=home;
     for(let attempt=0;attempt<2;attempt++){
-      const response=await postJSON('/api/change',{...change,revision:source.revision,actor:home.actor});
+      const response=await postJSON(change.draft&&change.photo?'/api/drafts':'/api/change',{...change,revision:source.revision,actor:home.actor});
       if(response.status===401){location.replace('/');return}
       if(response.status===422){
         const {message}=await response.json();
@@ -203,7 +216,7 @@ async function commit(change,after=()=>render()){
     const message='Couldn’t confirm the change. Check your connection and try again.';
     if(sheet.open){
       const area=sheet.querySelector('.inner');
-      if(!area.querySelector('[role=alert]'))area.insertAdjacentHTML('afterbegin','<p role="alert">'+message+'</p>');
+      if(!area.querySelector('[role=alert]:not(:empty)'))area.insertAdjacentHTML('afterbegin','<p role="alert">'+message+'</p>');
       area.scrollTop=0;
     }else notify(message);
   } finally{

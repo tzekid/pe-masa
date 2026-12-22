@@ -70,9 +70,10 @@ static bool configure(J *site) {
     rewe = yes(site, "rewe");
     shopping_browser = rewe && yes(site, "shoppingBrowser");
     agent = fmt("pe-masa-places/1.0 (%s)", site_origin);
-    csp = fmt("default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; base-uri 'none'; "
-              "frame-ancestors 'none'; frame-src %s; object-src 'none'; form-action 'none'",
-              *camera ? camera : "'none'");
+    csp =
+        fmt("default-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; base-uri 'none'; "
+            "frame-ancestors 'none'; frame-src %s; object-src 'none'; form-action 'none'",
+            *camera ? camera : "'none'");
     Str frame = *camera ? fmt(" \"%s\"", camera) : "";
     policy = fmt("camera=(), microphone=(%s), geolocation=(self), publickey-credentials-get=(self%s), "
                  "publickey-credentials-create=(self)",

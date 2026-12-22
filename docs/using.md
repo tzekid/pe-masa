@@ -14,7 +14,13 @@ A fresh launch needs a connection. To take a separate copy with you, use **Share
 
 ### Keep your own recipes
 
-Choose **Recipes → Add**. Put one ingredient and one step per line. Include amounts in the ingredient text. A step like `8 min: Boil the pasta` gets a timer. Both people can open the recipe, leave notes and add its ingredients to Groceries. These handwritten amounts stay as text. You choose when to add them.
+Choose **Recipes → Add**. To write by hand, put one ingredient or step per line. A step like `8 min: Boil the pasta` gets a timer. Handwritten amounts stay as text. Choose when to add them to Groceries.
+
+With [recipe drafts enabled](connections.md#recipe-drafts), type, dictate or photograph a recipe and choose **Make a draft**. You can leave while it’s preparing. Find it again under **Private drafts**. Check suggested amounts marked ≈ and review the steps. Tap an amount to edit it or describe a change in your own words.
+
+**Cook first** lets you try the recipe privately. **Save for both** adds it to the shared cookbook and sends the usual update. Choose **My photo** to use your own picture, or clear the cover checkbox to skip the picture. Your original note and scan stay out of the shared recipe.
+
+When you agree on a meal, matched ingredients count toward Groceries. Open the recipe to add any extras. Nutrition estimates appear only for dishes with a complete set of supported quantities.
 
 A household can keep 48 personal recipes. If one is already in your plans, save a copy to change it. Removing a recipe also removes its notes.
 

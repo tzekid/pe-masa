@@ -52,7 +52,7 @@ function question(key) {
   return 'What do you fancy for '+slots[slotOf(key)].toLowerCase()+'?';
 }
 function portion(id) {
-  if(personal(id))return 'Our recipe';
+  if(personal(id))return recipes[id]?.servings?'Serves '+recipes[id].servings:'Our recipe';
   if(id==='custom')return 'Personal pick';
   const n = recipes[id].needs;
   if (n.chili || n.beans) return (n.chili || n.beans)+' g';
@@ -81,6 +81,7 @@ function route(v) {
 // The list is derived from agreed recipes. Purchases, items already at home
 // and manual additions are independent of any proposed replacement.
 const foods = site.rewe ? {
+  spaghetti:'Spaghetti', parmesan:'Parmesan', gouda:'Gouda', tomato_paste:'Tomatenmark',
   eggs:'Eier', tomatoes:'Tomaten', peppers:'Grüne Spitzpaprika', rice:'Expressreis',
   feta:'Feta', pork:'Schweinenackensteaks', chili:'Chili con Carne',
   beans:'Kidneybohnen, abgetropft', sausages:'Bratwurst', tuna:'Thunfisch-Salat Mexicana',
@@ -88,7 +89,7 @@ const foods = site.rewe ? {
   sumac:'Sumach', paprika:'Paprika edelsüß', sunflower:'Sonnenblumenöl', lemon:'Zitrone',
   oil:'Olivenöl', fryingOil:'Bratöl', seasoning:'Salz und Pfeffer'
 } : {
-  eggs:'Eggs',tomatoes:'Tomatoes',peppers:'Mild green peppers',rice:'Cooked rice',feta:'Feta',
+  spaghetti:'Dry spaghetti',parmesan:'Parmesan',gouda:'Gouda',tomato_paste:'Tomato paste',eggs:'Eggs',tomatoes:'Tomatoes',peppers:'Mild green peppers',rice:'Cooked rice',feta:'Feta',
   pork:'Pork neck steaks',chili:'Chili con carne',beans:'Kidney beans, drained',sausages:'Bratwurst',
   tuna:'Mexican tuna salad',beef:'Beef steak',lavash:'Lavash',onion:'Onions',parsley:'Parsley',
   sumac:'Sumac',paprika:'Sweet paprika',sunflower:'Sunflower oil',lemon:'Lemon',

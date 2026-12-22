@@ -123,9 +123,9 @@ document.addEventListener('keydown',e=>{
 const aisles=[
  ['Fruit & vegetables',['tomatoes','onion','peppers','mixed_peppers','parsley','lemon']],
  ['Meat & sausages',['beef','pork','sausages']],
- ['Dairy & eggs',['eggs','feta','gouda']],
+ ['Dairy & eggs',['eggs','feta','gouda','parmesan']],
  ['Bread',['lavash']],
- ['Pantry',['chili','beans','rice','tuna','paprika','oil','sunflower','fryingOil','sumac','seasoning','tomato_paste']]
+ ['Pantry',['chili','beans','rice','spaghetti','tuna','paprika','oil','sunflower','fryingOil','sumac','seasoning','tomato_paste']]
 ];
 function shoppingGroups(all){
   const groups=aisles.map(()=>[]);groups.push([]);

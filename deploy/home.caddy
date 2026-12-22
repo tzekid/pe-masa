@@ -1,5 +1,10 @@
 home.example.org {
-    request_body {
+    @recipeUploads path /api/drafts /api/cover
+    @otherPaths not path /api/drafts /api/cover
+    request_body @recipeUploads {
+        max_size 500KB
+    }
+    request_body @otherPaths {
         max_size 64KB
     }
     encode zstd gzip

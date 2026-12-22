@@ -2,10 +2,10 @@
 #define NOB_IMPLEMENTATION
 #include "third_party/nob.h"
 
-static const char *modules[] = {"model",  "components", "meals",   "lists",    "sheets",
-                                "alerts", "reminders",  "cards",   "basket",   "places",
-                                "pinmap", "capture",    "outings", "calendar", "kitchen",
-                                "notes",  "deco",       "sync",    "shopping", "app"};
+static const char *modules[] = {"model",     "components", "meals",   "lists",  "sheets", "alerts",
+                                "reminders", "cards",      "basket",  "places", "pinmap", "capture",
+                                "outings",   "calendar",   "kitchen", "notes",  "deco",   "sync",
+                                "shopping",  "drafts",     "app"};
 static bool scripts(void) {
     Nob_String_Builder js = {0};
     nob_sb_append_cstr(&js, "(()=>{'use strict';const recipes=");

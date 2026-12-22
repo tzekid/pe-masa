@@ -47,7 +47,12 @@ function btn(action,label,cls='',value='',attrs='') {
 function link(url,label,cls='',attrs='') {
   return `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" ${attrs}>${label} ${icon('external',16)}</a>`;
 }
-const img = (id,cls='thumb') => personal(id)?art('notebook'): `<img decoding="sync" class="${cls}" src="${photos[recipes[id].image]}" alt="">`;
+function img(id,cls='thumb',lazy=false){
+  const r=recipes[id];
+  if(personal(id)&&!['photo','generated'].includes(r?.cover))return art('notebook');
+  const url=personal(id)?'/api/cover?id='+encodeURIComponent(id)+'&tag='+encodeURIComponent(r.tag):photos[r.image];
+  return `<img ${lazy?'loading="lazy"':''} decoding="sync" class="${cls}" src="${esc(url)}" alt="">`;
+}
 const cookbook = (id,label='Recipe',cls='',method=false) =>
   `<a href="/#open=dish:${id}" class="${cls}" data-recipe="${id}" data-step="${method}">${label}</a>`;
 function group(action,title,options,chosen,cls='') {

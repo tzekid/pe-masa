@@ -33,7 +33,7 @@ function closeSheet() {
   });
 }
 function dismissSheet(){
-  if(working)return;
+  if(working||editingDraft)return;
   if(modal?.parent)show(modal.parent);
   else closeSheet();
 }
@@ -101,6 +101,7 @@ function go(tab,key,anchor='') {
   delta='';
   notify();
   render(true);
+  if(tab==='Recipes')fetchDrafts();
 }
 function openMealKey(key) {
   go(screenTab==='Today' && dayOf(key)===first ? 'Today':'Week',key);
@@ -126,6 +127,9 @@ function show(next) {
   sheet.classList.toggle('pull-sheet',['kitchen','notes','profile','updates'].includes(modal.type));
   sheet.innerHTML = modals[modal.type]();
   if (!sheet.open) sheet.showModal();
+  if(next&&['captureRecipe','draft','dishEdit','cover','kitchen'].includes(modal.type)){
+    const title=$('#sheetTitle');title.tabIndex=-1;title.focus({preventScroll:true});
+  }
   if(modal.type==='settings'&&pushState&&!pushState.enabled)snoozeAlerts();
   syncKitchen();
   if(modal.type==='kitchen')refreshTimerButtons();
@@ -211,6 +215,7 @@ function changeVariant(field,value) {
   show();
 }
 function handle(action,value,anchor,rev) {
+  if(action.startsWith('draft-'))return draftAction(action.slice(6),value);
   if(action.startsWith('card-'))return cardAction(action,value);
   if(action.startsWith('k-'))return kitchenAction(action,value);
   if(action.startsWith('calendar-'))return calendarAction(action);
@@ -348,6 +353,7 @@ function handle(action,value,anchor,rev) {
   }
 }
 function submitSheet(form) {
+  if(['captureRecipe','draft','dishEdit','cover'].includes(modal.type))return submitDraft(form);
   if(modal.type==='card')return saveCard(form);
   if(modal.type==='notes'){postNote();return}
   if(submitTrip(modal)||submitPlaceForm(modal))return;
@@ -377,7 +383,7 @@ function submitSheet(form) {
 }
 document.addEventListener('click',event=>{
   const button=event.target.closest('button[data-do]');
-  if (working) return;
+  if (working||editingDraft) return;
   const recipe=event.target.closest('a[data-recipe]');
   if(recipe&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){
     event.preventDefault();
@@ -427,7 +433,7 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('submit',event=>{
   event.preventDefault();
-  if (working) return;
+  if (working||editingDraft) return;
   const form=event.target;
   if (form.id==='quickAdd')return submitQuick(form);
   if (form.id==='dialogForm') {if(!waitingReview)submitSheet(form);return;}
@@ -511,6 +517,7 @@ function registerWorker(){
     .catch(error=>{workerRegistration=null;throw error});
 }
 if('serviceWorker' in navigator)registerWorker().catch(()=>{});
+scheduleDraftPoll();
 if(purchases.length&&!location.hash){screenTab='Lists';listTab='Groceries';tripKey=''}
 render();
 

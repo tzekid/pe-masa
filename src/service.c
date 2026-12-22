@@ -1,6 +1,7 @@
 #include "domain.h"
 #include <microhttpd.h>
 #include "auth.c"
+#include "drafts.c"
 #include "cards.c"
 #include "meals.c"
 #include "places.c"
@@ -64,6 +65,7 @@ static void wake_readers(void) {
     pthread_cond_signal(&alarm_changed);
     pthread_mutex_unlock(&lock);
 }
+#include "recipe_ai.c"
 static void *timer_main(void *unused) {
     (void)unused;
     pthread_mutex_lock(&lock);
@@ -270,6 +272,19 @@ static int route(Request *r, Client *c, Str path, Str method, Bytes *data, Str *
         return 401;
     if (asset)
         return serve_asset(r, con, asset, data, mime, permanent);
+    if (eq(path, "/api/drafts")) {
+        if (post && eq(str(r->in, "action"), "card.save") && get(r->in, "draft") && get(r->in, "photo")) {
+            int status = change(r);
+            if (status == 200)
+                renew(r);
+            return status;
+        }
+        return draft_request(r, post);
+    }
+    if (eq(path, "/api/cover"))
+        return post ? change_cover(r)
+                    : read_cover(lookup(con, MHD_GET_ARGUMENT_KIND, "id"),
+                                 lookup(con, MHD_GET_ARGUMENT_KIND, "tag"), data, mime);
     if (eq(path, "/api/alerts"))
         return alerts(r, post);
     if (eq(path, "/api/basket"))
@@ -301,6 +316,8 @@ static int route(Request *r, Client *c, Str path, Str method, Bytes *data, Str *
             if (!exec_sql("BEGIN"))
                 return 500;
             r->out = snapshot(r);
+            put(r->out, "drafts", private_drafts(r->actor));
+            put(r->out, "assisted", B(recipe_enabled));
             if (!commit_db())
                 return 500;
             // Separate local progress across sign-ins without exposing the session cookie.
@@ -361,7 +378,8 @@ static enum MHD_Result handle(void *cls, Connection *con, Str path, Str method, 
         return MHD_YES;
     }
     if (*size) {
-        if (!c->oversize && (*size > 65536 - c->body.len || !append(&c->body, chunk, *size)))
+        const size_t limit = IS(path, "/api/drafts", "/api/cover") ? 500000 : 65536;
+        if (!c->oversize && (*size > limit - c->body.len || !append(&c->body, chunk, *size)))
             c->oversize = true;
         *size = 0;
         return MHD_YES;
@@ -377,6 +395,8 @@ static enum MHD_Result handle(void *cls, Connection *con, Str path, Str method, 
         wake_readers();
         if (r.event)
             wake_delivery();
+        if (eq(str(r.in, "action"), "card.save") && yes(r.in, "illustrate"))
+            wake_recipes();
     }
     enum MHD_Result ok = MHD_YES;
     if (status) {
@@ -447,6 +467,9 @@ int main(int argc, char **argv) {
     products = parse(store_catalog);
     if (!recipes || !products)
         return 1;
+    recipe_enabled = load_recipe_key(dir);
+    if (!recover_recipes())
+        return 1;
     int port = getenv("PORT") ? atoi(getenv("PORT")) : 18942;
     if (port < 1 || port > 65535)
         return 2;
@@ -466,11 +489,19 @@ int main(int argc, char **argv) {
                          MHD_OPTION_NOTIFY_COMPLETED, completed, NULL, MHD_OPTION_END);
     if (!daemon)
         return 1;
-    pthread_t timer, pusher;
+    pthread_t timer, pusher, writer;
+    if (recipe_enabled && pthread_create(&writer, NULL, recipe_main, NULL))
+        return 1;
     if (pthread_create(&timer, NULL, timer_main, NULL) || pthread_create(&pusher, NULL, delivery_main, NULL))
         return 1;
     int sig = 0;
     sigwait(&set, &sig);
+    if (recipe_enabled) {
+        atomic_store(&recipe_stop, true);
+        wake_recipes();
+        pthread_join(writer, NULL);
+        OPENSSL_cleanse(recipe_bearer, sizeof recipe_bearer);
+    }
     pthread_mutex_lock(&lock);
     stopping = true;
     pthread_cond_signal(&alarm_changed);
