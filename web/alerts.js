@@ -12,6 +12,8 @@ function updateBell(){
   if(navigator.setAppBadge && supported && Notification.permission==='granted') navigator.setAppBadge(count).catch(()=>{});
 }
 function targetName(t){
+  if(t==='notifications')return 'Notifications';
+  if(t==='calendar')return 'Calendar';
   if(t.startsWith('outing:'))return 'Outing';
   if(t==='places'||t.startsWith('place:'))return 'Places';
   if(t.startsWith('recipe:'))return 'Recipe notes';
@@ -85,6 +87,7 @@ async function seenThrough(target,rev){
     if($('#nudge .live-update')?.dataset.value===target&&!unread(target))$('#nudge').replaceChildren();
     if(target.startsWith('task:')&&!unread(target))$('[data-task="'+CSS.escape(target.slice(5))+'"] .task-dot')?.remove();
     updateBell();paintDots();
+    if(modal?.type==='updates')show();
     const reg=await navigator.serviceWorker?.getRegistration();
     const list=await reg?.getNotifications();
     for(const n of list||[])if(n.data?.target===target&&n.data.rev<=rev)n.close();
@@ -140,9 +143,12 @@ function newNotice(state,base){
   }
   showNotice(u);
 }
+function updateButton(u,content,cls){
+  return btn('update',content,cls,u.target,'data-rev="'+Number(u.rev)+'"');
+}
 function showNotice(u){
   const n=$('#nudge');
-  n.innerHTML=btn('update',icon('bell',18)+'<span><small>'+esc(targetName(u.target))+'</small>'+esc(u.title)+'</span>'+icon('right',16),'live-update',u.target)
+  n.innerHTML=updateButton(u,icon('bell',18)+'<span><small>'+esc(targetName(u.target))+'</small>'+esc(u.title)+'</span>'+icon('right',16),'live-update')
     +btn('hide-notice',icon('close',17),'dismiss','','aria-label="Dismiss update"');
 
 }
@@ -165,8 +171,8 @@ function finishPush(){
     closeSheet();
     return false; // closeSheet flushes the deferred state, then routes once.
   }
-  const target=pushTarget;pushTarget='';pendingRev=0;
-  openTarget(target);return true;
+  const target=pushTarget,rev=pendingRev;pushTarget='';pendingRev=0;
+  openTarget(target,rev);return true;
 }
 function showPending(){
   sheet.querySelector('.sheet-alert')?.remove();
@@ -175,23 +181,29 @@ function showPending(){
   if(u.target===modal?.target)return;
   const safe=['notes','kitchen','profile','settings'].includes(modal.type);
   const title=esc(u.title);
-  const msg=safe?btn('update',icon('bell',17)+'<span>'+title+'</span>'+icon('right',16),'live-update',u.target):icon('bell',17)+'<span>'+title+'</span>';
+  const msg=safe?updateButton(u,icon('bell',17)+'<span>'+title+'</span>'+icon('right',16),'live-update'):icon('bell',17)+'<span>'+title+'</span>';
   sheet.querySelector('.modal-head')?.insertAdjacentHTML('afterend','<div class="sheet-alert" role="status">'+msg+btn('hide-notice',icon('close',17),'dismiss','','aria-label="Dismiss update"')+'</div>');
 }
-function openTarget(t){
+function openTarget(t,rev=0){
   cancelInvite();
   if(modal?.target===t&&modal?.type==='notes'){loadNotes(modal);return}
   if(!working&&['kitchen','notes'].includes(modal?.type)){
     pendingNotice=null;closeSheet();flush();
   }
   if(working || sheet.open && !['updates','settings','profile'].includes(modal?.type)){
-    pushTarget=t;
+    pushTarget=t;pendingRev=rev;
     notify('Finish your edit to open the update.');return;
   }
   $('#nudge').replaceChildren();
   if(t.startsWith('timer:')){openTimer(t.slice(6));return}
   if(t.startsWith('task:')){openTask(t);return}
-  if(t==='notifications'){show({type:'settings',back:''});initPush();return}
+  // Settings and past meals have no visible conversation to acknowledge.
+  // Only a tap on an actual update counts, never opening settings by itself.
+  const meal=/^\d{4}-\d\d-\d\d\/[012]$/.test(t);
+  const pastMeal=meal&&!days.includes(dayOf(t));
+  if((pastMeal||['notifications','calendar','alerts','recipes','deco'].includes(t))&&
+     home.updates.some(u=>u.target===t&&u.rev===rev&&!u.read))seenThrough(t,rev);
+  if(t==='notifications'){openSettings();return}
   if(t.startsWith('recipe:')){
     const id=t.slice(7);
     if(!Object.hasOwn(recipes,id))return openUpdates();
@@ -235,7 +247,7 @@ function openTarget(t){
     taskOwner='all';
     listTab=t==='tasks'?'Tasks':'Groceries';go('Lists');return;
   }
-  if(!/^\d{4}-\d\d-\d\d\/[012]$/.test(t) || !days.includes(dayOf(t))){openUpdates();return}
+  if(pastMeal||!meal){if(modal?.type!=='updates')openUpdates();return}
   go(dayOf(t)===first?'Today':'Week',t);
   if(home.updates.find(u=>u.target===t)?.kind==='reply') $('.focus .chat .thread > .message:last-child')?.scrollIntoView({block:'center'});
   visibleAlert();
@@ -252,9 +264,9 @@ function updateSheet(){
   const feed=home.updates.filter(u=>!only||!u.read).map(u=>{
     const time=u.kind==='existing'?'Earlier':updateTime(u.when);
     const dest=targetName(u.target);
-    const glyph=u.target.startsWith('recipe:')?'recipes':u.target.startsWith('task:')?'lists':u.target.startsWith('place')?'places':u.target.startsWith('outing:')?'calendar':u.target==='tasks'?'lists':u.target==='groceries'?'bag':'today';
-    return btn('update',`<i class="update-icon" ${u.read?'':'aria-label="Unread" role="img"'}>${icon(glyph,18)}</i><span><small class="update-meta"><span>${esc(dest)}</span><time>${time}</time></small><b>${esc(u.title)}</b><small>${esc(u.detail)}</small></span>`+icon('right',18),
-      'update-row'+(u.read?'':' fresh'),u.target);
+    const glyph=u.target==='notifications'?'bell':u.target.startsWith('recipe:')?'recipes':u.target.startsWith('task:')?'lists':u.target.startsWith('place')?'places':u.target.startsWith('outing:')||u.target==='calendar'?'calendar':u.target==='tasks'?'lists':u.target==='groceries'?'bag':'today';
+    return updateButton(u,`<i class="update-icon" ${u.read?'':'aria-label="Unread" role="img"'}>${icon(glyph,18)}</i><span><small class="update-meta"><span>${esc(dest)}</span><time>${time}</time></small><b>${esc(u.title)}</b><small>${esc(u.detail)}</small></span>`+icon('right',18),
+      'update-row'+(u.read?'':' fresh'));
   });
   const settings=btn('settings',icon('bell',17)+(pushState?.enabled?'Manage notifications':'Turn on notifications')+icon('right',16),'notice-setting');
   const more=feed.length>10?'<details><summary>Older updates</summary>'+feed.slice(10).join('')+'</details>':'';
@@ -297,7 +309,18 @@ function settingsSheet(){
     empty('Private by default. Messages and task names stay inside pe masă.');
   return dialogBody('Notifications',alertStatus()+body+'<p id="push-message" role="status">'+esc(alertError)+'</p>'+(alertError&&!pushState?btn('retry-alerts','Check connection','secondary wide'):'')+empty('Each of you needs to connect your own device.'),'',modal.back);
 }
-function openUpdates(){$('#nudge').replaceChildren();show({type:'updates'});}
+function settingsOrigin(){
+  const back=modal?.type==='profile'?'profile':modal?.type==='updates'?'updates':'';
+  return {back,only:back==='updates'&&modal.only};
+}
+function openSettings(){
+  show({type:'settings',...settingsOrigin()});
+  initPush();
+}
+function openUpdates(){
+  $('#nudge').replaceChildren();
+  show({type:'updates',only:modal?.back==='updates'&&modal.only});
+}
 async function checkPush(seq){
   alertError='';
   try {

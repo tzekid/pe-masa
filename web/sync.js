@@ -10,6 +10,7 @@ function applyUpdate(state) {
   if(dataChanged){delta='';notify()}
   updateBell();
   paintDots();
+  if(!dataChanged&&modal?.type==='updates')show();
   return dataChanged;
 }
 function reviewNotice(){

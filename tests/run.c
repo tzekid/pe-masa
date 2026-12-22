@@ -384,6 +384,7 @@ static void browser_suite(void) {
         CHECK(next(q) && ci(q, 0) > ms() + 13LL * 86400000);
     }
     puts("PASS Maps link previews without saving, read-only visits renew the session");
+    inbox_test(x);
     wait_ui(x, "navigator.serviceWorker.controller");
     call(x, "Page.navigate", OBJ(K("url", S("about:blank"))));
     call(y, "Page.navigate", OBJ(K("url", S("about:blank"))));

@@ -210,7 +210,7 @@ function changeVariant(field,value) {
   }
   show();
 }
-function handle(action,value,anchor) {
+function handle(action,value,anchor,rev) {
   if(action.startsWith('card-'))return cardAction(action,value);
   if(action.startsWith('k-'))return kitchenAction(action,value);
   if(action.startsWith('calendar-'))return calendarAction(action);
@@ -234,8 +234,8 @@ function handle(action,value,anchor) {
     case 'recipe-notes':openNotes(value.replace('recipe:',''));flush();break;
     case 'older-notes':loadNotes(modal,true);break;
     case 'reload-notes':loadNotes(modal);break;
-    case 'settings': show({type:'settings',back:modal?.type==='profile'?'profile':modal?.type==='updates'?'updates':''});initPush();break;
-    case 'update': openTarget(value);break;
+    case 'settings': openSettings();break;
+    case 'update': openTarget(value,rev);break;
     case 'enable-alert': setPush('on');break;
     case 'disable-alert': setPush('off');break;
     case 'test-alert': setPush('test');break;
@@ -385,7 +385,7 @@ document.addEventListener('click',event=>{
   }
   if (button) {
     if (button.dataset.do!=='undo') notify();
-    handle(button.dataset.do,button.dataset.value,button.dataset.date);
+    handle(button.dataset.do,button.dataset.value,button.dataset.date,Number(button.dataset.rev)||0);
   } else if (event.target===sheet) {
     const box=sheet.getBoundingClientRect();
     if (event.clientY<box.top || event.clientY>box.bottom ||

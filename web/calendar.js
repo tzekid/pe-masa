@@ -1,7 +1,7 @@
 // The link exists only in this open sheet. Calendar refreshes don't depend
 // on a browser cookie, and the subscription URL never enters shared state.
 function openCalendar(){
-  const m={type:'calendar',data:null,back:modal?.type==='profile'?'profile':''};
+  const m={type:'calendar',data:null,...settingsOrigin()};
   show(m);
   calendarRequest(m);
 }

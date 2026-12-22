@@ -25,6 +25,66 @@ static void later(Phone *p) {
     click(p, ".alert-actions [data-do=close]");
     wait_ui(p, "!document.querySelector('dialog[open]')");
 }
+// In-app tests open device settings. They do not send a Lock Screen test.
+static void inbox_test(Phone *p) {
+    I rev = version(0, NULL);
+    CHECK(exec_sql("BEGIN IMMEDIATE"));
+    for (int i = 1; i <= 4; i++) {
+        Request r = {.actor = i == 4 ? 0 : 1, .now = ms(), .rev = rev + i};
+        event(&r, "test", i == 3 ? "calendar" : "notifications",
+              i == 1   ? "Earlier test"
+              : i == 3 ? "Calendar update"
+                       : "Notification test",
+              "Check device settings.");
+        CHECK(record_event(&r));
+    }
+    CHECK(RUN("UPDATE household SET revision=? WHERE id=1", INT(rev + 4)) == 1 && commit_db());
+    reopen(p, "/?tests#open=alerts");
+    see(p, "Earlier test");
+    click(p, "[data-do=inbox-filter][data-value='1']");
+    js(p, "window.priorCount=Number(document.querySelector('#bell span').innerText);"
+          "Object.defineProperty(Notification,'permission',{get:()=>'granted'});"
+          "navigator.setAppBadge=async n=>window.badge=n");
+    click(p, ".notice-setting");
+    click(p, ".modal-head [aria-label=Back]");
+    wait_ui(p, "document.querySelectorAll('.fresh[data-value=notifications]').length===2");
+    // A failed receipt must not hide an unread item or change the device badge.
+    js(p, "const real=window.fetch;window.fetch=(url,options)=>{if(url==='/api/seen'){"
+          "window.fetch=real;window.missed=true;return Promise.resolve(new Response(null,{status:503}))}"
+          "return real(url,options)}");
+    click(p, ".fresh[data-value=notifications]");
+    wait_ui(p, "window.missed");
+    click(p, ".modal-head [aria-label=Back]");
+    wait_ui(p, "document.querySelectorAll('.fresh[data-value=notifications]').length===2");
+    click(p, ".fresh[data-value=notifications]+.fresh[data-value=notifications]");
+    wait_ui(p, "document.querySelector('#sheetTitle')?.textContent==='Notifications'");
+    wait_ui(p, "window.badge===priorCount");
+    CHECK(yyjson_mut_is_true(
+        js(p, "fetch('/api/state').then(r=>r.json()).then(s=>s.updates.some(u=>u.title==='Earlier "
+              "test'&&u.read))")));
+    capture(p, "after-test");
+    click(p, ".modal-head [aria-label=Back]");
+    wait_ui(p, "document.querySelector('[data-do=inbox-filter][data-value=\"1\"][aria-pressed=true]') && "
+               "document.querySelectorAll('.fresh[data-value=notifications]').length===1");
+    click(p, ".fresh[data-value=notifications]");
+    wait_ui(p, "window.badge===priorCount-1 && Number(document.querySelector('#bell "
+               "span')?.innerText)===priorCount-1");
+    reopen(p, "/?check#open=alerts");
+    wait_ui(p, "document.querySelector('.fresh[data-value=calendar]') && "
+               "!document.querySelector('.fresh[data-value=notifications]')");
+    {
+        QUERY(q, "SELECT count(*) FROM updates WHERE rev>? AND seen=0 AND (recipient=1 OR target='calendar')",
+              INT(rev));
+        CHECK(next(q) && ci(q, 0) == 2);
+    }
+    click(p, "[data-do=inbox-filter][data-value='1']");
+    click(p, ".fresh[data-value=calendar]");
+    click(p, ".modal-head [aria-label=Back]");
+    wait_ui(p, "document.querySelector('[data-do=inbox-filter][data-value=\"1\"][aria-pressed=true]') && "
+               "!document.querySelector('.fresh[data-value=calendar]')");
+    tap(p, "close");
+    puts("PASS opening a test clears its badge across reloads without clearing newer or unrelated updates");
+}
 static void reminders(Phone *x, Phone *y) {
     expect_invite(x);
     expect_invite(y);
