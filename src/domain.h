@@ -9,7 +9,7 @@ typedef struct {
     Str sid, secret, cookie, problem, etag;
     I expires;
     J *in, *out, *event;
-    bool changed;
+    bool changed, artwork;
 } Request;
 static int reject(Request *r, Str msg) {
     r->problem = msg;

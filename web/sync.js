@@ -1,4 +1,4 @@
-let working=false,controller=null,nextPoll,deferred=null,waitingReview=false;
+let working=false,controller=null,nextPoll,deferred=null,waitingReview=false,failures=0;
 const syncLabel=document.getElementById('sync');
 const postJSON=(path,body)=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},
   signal:AbortSignal.timeout(14000),body:JSON.stringify(body)});
@@ -91,10 +91,15 @@ function receive(state){
 }
 function flush(){
   if(deferred&&!working&&(modal?.type==='notes'||!sheet.open&&!document.activeElement?.matches('input,textarea')))receive(deferred);
+  if(!sheet.open&&!document.activeElement?.matches('input,textarea'))finishPush();
+  sendPurchases();
 }
 function wake(){
   clearTimeout(nextPoll);controller?.abort();controller=null;
-  if(!document.hidden)nextPoll=setTimeout(refresh,20);
+  sendPurchases();
+  if(document.hidden)return;
+  if(!navigator.onLine){failures=1;syncLabel.textContent='Offline · Purchases will sync when you reconnect.';return}
+  nextPoll=setTimeout(refresh,20);
 }
 async function refresh(){
   if(document.hidden)return;
@@ -107,14 +112,23 @@ async function refresh(){
   let delay=100;
   const cutoff=setTimeout(()=>request.abort(),30000);
   try{
-    const res=await fetch('/api/state?wait=1',{headers:{'X-Household-Version':[current.actor,current.revision,current.seen].join('-')},signal:request.signal,cache:'no-store'});
+    const immediate=pendingRev>current.revision||failures>0;
+    const res=await fetch(immediate?'/api/state':'/api/state?wait=1',{headers:{'X-Household-Version':[current.actor,current.revision,current.seen].join('-')},signal:request.signal,cache:'no-store'});
+    if(controller!==request)return;
     if([401,403].includes(res.status)){location.replace('/');return}
     if(!res.ok)throw Error();
-    syncLabel.textContent='';
-    if(res.status!==204){const data=await res.json();if(controller===request)receive(data)}
+    if(res.status!==204){
+      const data=await res.json();
+      if(controller!==request)return;
+      if(immediate&&pendingRev>data.revision)pendingRev=0;
+      receive(data);
+    }
+    failures=0;syncLabel.textContent='';
+    finishPush();
   }catch{
     if(request.signal.aborted && controller!==request)return;
-    syncLabel.textContent='Reconnecting… Your last saved plans are shown.';delay=3000;
+    syncLabel.textContent='Reconnecting… Showing the last saved version.';
+    delay=Math.min(30000,2000*2**Math.min(failures++,4));
   }finally{
     clearTimeout(cutoff);
     if(controller===request&&!document.hidden)nextPoll=setTimeout(refresh,delay);
@@ -193,7 +207,7 @@ async function commit(change,after=()=>render()){
     }else notify(message);
   } finally{
     document.body.classList.remove('working');
-    working=false;flush();wake();
+    working=false;flush();finishPush();wake();
   }
 }
 async function logout(){
@@ -201,7 +215,7 @@ async function logout(){
   try{
     const r=await postJSON('/auth/logout',{});
     if(!r.ok)throw Error();
-    try {sessionStorage.removeItem(storageKey);sessionStorage.removeItem(kitchenKey);}catch{}
+    try {sessionStorage.removeItem(storageKey);sessionStorage.removeItem(kitchenKey);sessionStorage.removeItem(cartKey);localStorage.removeItem(kitchenKey)}catch{}
     navigator.clearAppBadge?.().catch(()=>{});
     location.replace('/');
   }catch{notify('Couldn’t sign out. Reconnect and try again.')}
@@ -209,4 +223,9 @@ async function logout(){
 document.addEventListener('visibilitychange',()=>{wake();visibleAlert()});
 document.addEventListener('focusout',()=>setTimeout(flush,200));
 window.addEventListener('online',wake);
-window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+window.addEventListener('offline',wake);
+window.addEventListener('pageshow',e=>{
+  if(!e.persisted)return;
+  // Revalidate the session and catch up without destroying a warm shopping trip.
+  failures=1;enterAlerts();syncKitchen();wake();
+});

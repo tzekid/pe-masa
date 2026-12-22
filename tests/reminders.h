@@ -86,7 +86,8 @@ static void permission_flow(Phone *p) {
               "Object.defineProperty(Notification,'permission',{get:()=>window.allowed});"
               "Notification.requestPermission=async()=>{asked++;return allowed='granted'};"
               "const platform={unsubscribe:async()=>window.live=false,toJSON:()=>({"
-              "endpoint:'https://web.push.apple.com/disposable-permission',keys:{auth:'%s',p256dh:'%s'}})};"
+              "endpoint:'https://web.push.apple.com/"
+              "disposable-'+(window.device||'permission'),keys:{auth:'%s',p256dh:'%s'}})};"
               "PushManager.prototype.getSubscription=async()=>window.live?platform:null;"
               "PushManager.prototype.subscribe=async()=>{window.live=true;return platform};"
               "const request=window.fetch;window.fetch=(url,options)=>{"
@@ -104,8 +105,57 @@ static void permission_flow(Phone *p) {
     see(p, "Test sent.");
     CHECK(yyjson_mut_is_true(js(p, "tests===1")));
     later(p);
+    js(p, "window.device='replacement'");
     foreground(p, 169, 170);
     no_invite(p);
+    size_phone(p, 390);
+    call(p, "Emulation.setTouchEmulationEnabled", OBJ(K("enabled", B(true))));
+    CHECK(yyjson_mut_is_true(js(p, fmt("fetch('/api/alerts').then(r=>r.json()).then(s=>s.device==='%s')",
+                                       digest("https://web.push.apple.com/disposable-replacement")))));
+    tab(p, "Recipes");
+    click(p, ".shelf-link");
+    click(p, ".kitchen-foot [data-do=k-view]");
+    swipe(p, ".instruction h3", -106, 1);
+    see(p, "Soften the peppers");
+    tap(p, "k-start");
+    // Drop an acknowledgement after the server committed. Retry the same alarm.
+    js(p, "const originalFetch=window.fetch;window.fetch=async (u,o)=>{const r=await originalFetch(u,o);"
+          "if(u==='/api/timer'){window.fetch=originalFetch;throw Error('offline')}return r}");
+    tap(p, "k-alert");
+    see(p, "Retry alert");
+    tap(p, "k-alert");
+    see(p, "Alert set");
+    capture(p, "timer-alert");
+    {
+        QUERY(q, "SELECT count(*) FROM cooking_alerts");
+        CHECK(next(q) && ci(q, 0) == 1);
+    }
+    tap(p, "k-pause");
+    wait_ui(p, "!document.querySelector('[data-do=k-pause]').disabled");
+    {
+        QUERY(q, "SELECT count(*) FROM cooking_alerts");
+        CHECK(next(q) && ci(q, 0) == 0);
+    }
+    tap(p, "k-pause");
+    see(p, "Alert set");
+    tap(p, "k-next");
+    tap(p, "k-start");
+    click(p, "[data-do=k-alert][data-value='1']");
+    wait_ui(p,
+            "document.querySelector('[data-do=k-alert][data-value=\"1\"]')?.innerText.includes('Alert set')");
+    capture(p, "two-alarms");
+    click(p, "[data-do=k-stop][data-value='1']");
+    js(p, "window.tapTimer=JSON.parse(sessionStorage.getItem('pe-masa.kitchen.0')).timers[0].alert.timer");
+    swipe(p, ".modal-head h2", 0, 108);
+    wait_ui(p, "!document.querySelector('dialog[open]')");
+    js(p, "location.hash='open=timer:'+tapTimer");
+    see(p, "Soften the peppers");
+    tap(p, "k-stop");
+    tap(p, "close");
+    tap(p, "k-hide");
+    call(p, "Emulation.setTouchEmulationEnabled", OBJ(K("enabled", B(false))));
+    tab(p, "Today");
+    puts("PASS endpoint rotation, lost timer acknowledgement, idempotent retry, pause/resume and alert tap");
     // Loss of the browser subscription overrides a stale registered session.
     js(p, "window.live=false");
     foreground(p, 73, 90);
@@ -132,6 +182,7 @@ static void apple_views(Phone *p) {
     reopen(p, "/?safari");
     expect_invite(p);
     see(p, "Add to Home Screen");
+    see(p, "View More");
     CHECK(yyjson_mut_is_true(js(p, "!document.querySelector('[data-do=enable-alert]')")));
     capture(p, "install");
     later(p);

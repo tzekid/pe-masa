@@ -3,6 +3,7 @@ const footer = (label,disabled=false) => `<div class="foot"><button class="prima
 function dialogBody(title,body,end='',back='') {
   return `<form id="dialogForm" class="modal">
     <div class="modal-head">${back?btn(back,icon('back'),'square','','aria-label="Back"'):''}<h2 id="sheetTitle"${modal?.invite?' tabindex="-1" autofocus':''}>${title}</h2>
+      ${modal?.type==='kitchen'&&!modal.steps&&navigator.share?btn('k-share',icon('share'),'square','','aria-label="Share recipe"'):''}
       ${btn('close',icon('close'),'square','','aria-label="Close"')}</div>
     <div class="inner">${body}</div>${end}</form>`;
 }

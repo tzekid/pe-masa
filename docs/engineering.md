@@ -26,6 +26,14 @@ Outings have their own decision versions so a reply can arrive while someone edi
 
 C puts ownership and bounds checks on the application. That costs extra code for cleanup and failure handling, plus time to test it under sanitizers. A pass through the tests cannot establish memory safety for every input.
 
+## When the phone is asleep or offline
+
+The [service worker](../web/sw.js) can show a reconnect page without storing private responses. A warm [shopping list](../web/shopping.js) keeps pending checkoffs in the tab. Each write still requires the current household revision. Before retrying, the app checks the row identity or the meals and stock behind the quantity. Other changes need a connection.
+
+The browser uses an absolute deadline for the on-screen timer. If the cook requests an alert, the [existing delivery thread](../src/push.c) wakes at the deadline. The queue holds only the subscription, a random timer ID and a deadline. An alert is claimed once, with a 30-second push lifetime. Removing a subscription also removes its pending timers.
+
+The same encrypted payload supports [Declarative Web Push](https://webkit.org/blog/16535/meet-declarative-web-push/) and older workers. A timer does not create household activity or replace the unread count.
+
 ## What changed on one VPS
 
 Both versions ran on the same shared x86-64 Arch Linux host with eight virtual CPUs, an AMD EPYC 9354P and GCC 16.2.1 for the C build. The comparison used an earlier Go release and the C release candidate on 22 December 2026. Each version had five runs in interleaved order. Each run started a new process and an isolated SQLite database with one meal and twelve updates.

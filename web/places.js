@@ -209,7 +209,7 @@ function placeDetail(p){
      <article class="place-detail">
       <div class="line place-top">
        <span class="place-meta">${icon(gone?'archive':placeIcons[kind],18)}${gone?'Archived':label||'Saved place'}</span>
-       ${gone?'':btn('p-edit',icon('edit',16)+'Edit','plain')}
+       ${gone?'':`<div class="line">${navigator.share?btn('p-share',icon('share',19),'square','','aria-label="Share place"'):''}${btn('p-edit',icon('edit',16)+'Edit','plain')}</div>`}
       </div>
       <div class="place-heading${p.name.length>34?' long-place':p.name.split(/\s/).some(word=>word.length>10)?' wide-word':''}">
         <h1 class="display">${esc(p.name)}</h1>${art(scene)}
@@ -259,6 +259,13 @@ function placeAction(action,value){
     }
     case 'p-here':editPlace();getLocation('editor');break;
     case 'p-edit':editPlace(p);break;
+    case 'p-share':
+      if(p){
+        const text=[p.name,p.address!==p.name&&p.address].filter(Boolean).join('\n');
+        const url=p.pin?'https://maps.apple.com/?ll='+formatPoint(p.pin).replace(' ','')+'&q='+encodeURIComponent(p.name):'';
+        shareText(text,url||asMapURL(p.link)?.href);
+      }
+      break;
     case 'p-copy':if(p)copyText(p.address||formatPoint(p.pin),p.address?'Address':'Coordinates');break;
     case 'p-drop-note':
       if(p){delete drafts[draftKey('place-note:'+p.id)];saveDrafts();draw()}

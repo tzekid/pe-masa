@@ -146,7 +146,28 @@ function showNotice(u){
     +btn('hide-notice',icon('close',17),'dismiss','','aria-label="Dismiss update"');
 
 }
-let pendingNotice=null,pushTarget='';
+let pendingNotice=null,pushTarget='',pendingRev=0;
+// A tap can beat both a suspended tab's long poll and a pending local edit.
+function followPush(target,rev=0){
+  if(!target||typeof target!=='string')return;
+  cancelInvite();
+  pushTarget=target;pendingRev=Number.isSafeInteger(rev)?rev:0;
+  if(!finishPush()&&pendingRev>home.revision){
+    if(sheet.open&&!['kitchen','notes','profile','settings','updates'].includes(modal?.type))
+      notify('Finish your edit to open the update.');
+    wake();
+  }
+}
+function finishPush(){
+  if(!pushTarget||working)return false;
+  if(pendingRev>home.revision){
+    if(!deferred||deferred.revision<pendingRev||!['kitchen','notes','profile','settings'].includes(modal?.type))return false;
+    closeSheet();
+    return false; // closeSheet flushes the deferred state, then routes once.
+  }
+  const target=pushTarget;pushTarget='';pendingRev=0;
+  openTarget(target);return true;
+}
 function showPending(){
   sheet.querySelector('.sheet-alert')?.remove();
   if(!pendingNotice||!sheet.open||modal?.type==='updates')return;
@@ -168,6 +189,7 @@ function openTarget(t){
     notify('Finish your edit to open the update.');return;
   }
   $('#nudge').replaceChildren();
+  if(t.startsWith('timer:')){openTimer(t.slice(6));return}
   if(t.startsWith('task:')){openTask(t);return}
   if(t==='notifications'){show({type:'settings',back:''});initPush();return}
   if(t.startsWith('recipe:')){
@@ -242,8 +264,9 @@ function updateSheet(){
     '<div class="foot activity-settings">'+settings+'</div>');
 }
 function installGuide(){
-  return '<ol class="install-guide"><li>In Safari, tap <b>'+icon('share',17)+' Share</b>. If it’s hidden, tap <b>More (…)</b> first.</li>'+
-    '<li>Choose <b>Add to Home Screen</b>. Turn on <b>Open as Web App</b> if shown, then tap <b>Add</b>.</li>'+
+  return '<ol class="install-guide"><li>Open this page in Safari. Tap <b>'+icon('share',17)+' Share</b>, or look under <b>More (…)</b>.</li>'+
+    '<li>Choose <b>Add to Home Screen</b>. If it’s missing, tap <b>View More</b> first.</li>'+
+    '<li>Keep <b>Open as Web App</b> on if shown, then tap <b>Add</b>.</li>'+
     '<li>Open the sunflower icon and sign in if asked. Tap <b>Turn on notifications</b>, then <b>Allow</b>.</li></ol>';
 }
 function blockedGuide(){
@@ -284,13 +307,15 @@ async function checkPush(seq){
     if(seq!==alertCheck)return;
     if(status.actor!==home.actor){location.replace('/');return}
     const available=supported&&!needsInstall&&Notification.permission!=='denied';
-    const reg=available?await navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}):null;
+    const reg=available?await registerWorker():null;
     const sub=reg&&Notification.permission==='granted'?await reg.pushManager.getSubscription():null;
+    const current=sub?await crypto.subtle.digest('SHA-256',new TextEncoder().encode(sub.toJSON().endpoint)):null;
+    const matches=current&&status.device===Array.from(new Uint8Array(current),n=>n.toString(16).padStart(2,'0')).join('');
     if(seq!==alertCheck)return;
-    pushState={...status,enabled:!!sub&&status.enabled,elsewhere:status.elsewhere||needsInstall&&status.enabled};
+    pushState={...status,enabled:!!matches&&status.enabled,elsewhere:status.elsewhere||status.enabled&&!matches};
     // Only restore a subscription the same profile explicitly enabled on this device.
-    if(sub&&!status.enabled&&selectedAlerts()){
-      const r=await postJSON('/api/alerts',{actor:home.actor,action:'on',subscription:sub.toJSON()});
+    if(sub&&!pushState.enabled&&selectedAlerts()){
+      const r=await postJSON('/api/alerts',{actor:home.actor,action:'on',subscription:sub.toJSON(),details:status.details});
       if(!r.ok)throw Error();
       const saved=await r.json();if(seq!==alertCheck)return;
       pushState=saved;
@@ -304,6 +329,7 @@ async function initPush(retry=false){
   if(seq!==alertCheck)return;
   if(retry&&pushState&&supported&&Notification.permission==='denied')alertError='Notifications are still off in Settings.';
   reconcileInvite();
+  refreshTimerButtons();
   if(modal?.type==='settings'||modal?.type==='updates') show();
 }
 async function setPush(action,details=false){
@@ -339,6 +365,7 @@ async function setPush(action,details=false){
       throw new Error(reason);
     }
     pushState=await r.json();
+    if(action==='off')clearTimerAlerts();
     if(action==='on'||action==='off'){
       try{localStorage.setItem(optKey,action==='on'?'yes':'no')}catch{}
     }
@@ -365,18 +392,25 @@ async function setPush(action,details=false){
 }
 function openFromURL(){
   if(location.hash)cancelInvite();
-  if(location.hash==='#save-place'){
+  if(location.hash==='#save-place'||location.hash.startsWith('#save-place=')){
+    let text=location.hash.slice('#save-place='.length);
     history.replaceState(null,'','/');
     if(working||sheet.open){notify('Finish your edit to save a place.');return}
-    showPlace('');editPlace();return;
+    showPlace('');editPlace();
+    if(text){
+      // Shortcuts may pass either an encoded input or the whole Maps URL.
+      if(!/^https:\/\//i.test(text))try{text=decodeURIComponent(text)}catch{text=''}
+      applyMapText(modal,text.length<=4300?text:'');
+    }
+    return;
   }
   if(!location.hash.startsWith('#open='))return;
-  const target=new URLSearchParams(location.hash.slice(1)).get('open');
+  const params=new URLSearchParams(location.hash.slice(1));
   history.replaceState(null,'','/');
-  openTarget(target);
+  followPush(params.get('open'),Number(params.get('rev')));
 }
 navigator.serviceWorker?.addEventListener('message',e=>{
-  if(e.data?.open)openTarget(e.data.open);
+  if(e.data?.open)followPush(e.data.open,e.data.rev);
   wake();
 });
 document.addEventListener('change',e=>{if(e.target.id==='show-detail')setPush('details',e.target.checked)});

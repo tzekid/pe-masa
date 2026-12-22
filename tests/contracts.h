@@ -122,6 +122,14 @@ static int receiver(Str endpoint, Str auth, Str topic, Bytes data) {
     J *u = parse_n((Str)message, n, true);
     CHECK(u && eq(str(u, "target"), topic) && !strstr(str(u, "body"), "private") &&
           eq(str(u, "title"), "pe masă"));
+    J *notice = get(u, "notification");
+    CHECK(num(u, "web_push") == 8030 && eq(str(notice, "body"), str(u, "body")));
+    CHECK(eq(str(notice, "navigate"), fmt("%s/#open=%s&rev=%lld", site_origin, topic, num(u, "rev"))));
+    CHECK(eq(str(get(notice, "data"), "target"), topic));
+    if (prefix(topic, "timer:"))
+        CHECK(!get(notice, "app_badge") && !get(u, "count") && strstr(str(u, "body"), "Time’s up"));
+    else
+        CHECK(eq(str(notice, "app_badge"), fmt("%lld", num(u, "count"))));
     sends++;
     return answer;
 }
@@ -172,6 +180,30 @@ static void queue_suite(void) {
     CHECK(deliver_one(receiver) == -1);
     puts("PASS recipient-only Web Push round trip, private previews, durable retry on restart, expired "
          "subscription removal");
+    {
+        QUERY(d, "SELECT session,endpoint FROM devices WHERE actor=0");
+        CHECK(next(d));
+        Request t = {.actor = 0, .sid = cs(d, 0), .now = ms()};
+        J *alarm = OBJ(K("actor", N(0)), K("device", S(digest(cs(d, 1)))),
+                       K("timer", S("10ade00010ade00010ade00010ade000")), K("delay", N(5000)));
+        t.in = alarm;
+        CHECK(!next(d));
+        CHECK(cooking_alert(&t) == 204 && deliver_one(receiver) == t.now + 5000 && sends == 4);
+        put(alarm, "delay", N(0));
+        CHECK(cooking_alert(&t) == 204 && deliver_one(receiver) == -1);
+        put(alarm, "delay", N(15));
+        t.now -= 100;
+        CHECK(cooking_alert(&t) == 204);
+        recipient = 0;
+        answer = 201;
+        CHECK(deliver_one(receiver) == 0 && sends == 5 && deliver_one(receiver) == -1);
+        t.now -= 45000;
+        CHECK(cooking_alert(&t) == 204 && deliver_one(receiver) == 0 && sends == 5);
+        put(alarm, "device", S("other"));
+        CHECK(cooking_alert(&t) == 409);
+        rollback_db();
+    }
+    puts("PASS cook-only timer push, cancellation, deadline, stale suppression and device mismatch");
 }
 
 // Use sacrificial profiles only. Rotating a key must never disturb the other account.

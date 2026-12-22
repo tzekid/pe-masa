@@ -98,7 +98,9 @@ static J *alert_body(J *u, bool details, int count) {
     Str k = str(u, "kind"), target = str(u, "target"), title = "pe masă",
         body = "Your household has an update.";
     Str meal = slot_key(target) ? ((Str[]){"Breakfast", "Lunch", "Dinner"})[target[11] - '0'] : "Meal";
-    if (eq(k, "test"))
+    if (eq(k, "timer"))
+        body = "Time’s up. Check your cooking timer.";
+    else if (eq(k, "test"))
         body = "Alerts are working on this device.";
     else if (eq(k, "card"))
         body = "Your shared cookbook has changed.";
@@ -137,8 +139,19 @@ static J *alert_body(J *u, bool details, int count) {
         body = fmt("%s decision updated", meal);
     else if (eq(k, "apart"))
         body = fmt("%s plans changed", meal);
-    return OBJ(K("title", S(title)), K("body", S(body)), K("target", S(target)), K("rev", N(num(u, "rev"))),
-               K("count", N(count)));
+    // Targets are server-issued slot keys or URL-safe identifiers. Keep the
+    // original fields for workers installed before declarative push shipped.
+    I rev = num(u, "rev");
+    J *notice = OBJ(K("title", S(title)), K("body", S(body)), K("tag", S(fmt("pe-%s", target))),
+                    K("navigate", S(fmt("%s/#open=%s&rev=%lld", site_origin, target, rev))),
+                    K("data", OBJ(K("target", S(target)), K("rev", N(rev)))));
+    J *message = OBJ(K("web_push", N(8030)), K("notification", notice), K("title", S(title)),
+                     K("body", S(body)), K("target", S(target)), K("rev", N(rev)));
+    if (!eq(k, "timer")) {
+        put(notice, "app_badge", S(fmt("%d", count)));
+        put(message, "count", N(count));
+    }
+    return message;
 }
 static size_t discard(char *data, size_t sz, size_t count, void *user) {
     (void)data;
@@ -153,7 +166,7 @@ static int post_envelope(Str url, Str auth, Str topic, Bytes data) {
     Str fields[] = {auth,
                     "Content-Encoding: aes128gcm",
                     "Content-Type: application/octet-stream",
-                    "TTL: 3600",
+                    prefix(topic, "timer:") ? "TTL: 30" : "TTL: 3600",
                     "Urgency: high",
                     fmt("Topic: %.24s", digest(topic))};
     for (size_t i = 0; i < COUNT(fields); i++) {
@@ -205,6 +218,39 @@ static int send_alert(J *sub, int actor, J *u, bool details, SendEnvelope send) 
         RUN("DELETE FROM devices WHERE endpoint=? AND actor=?", TXT(endpoint), INT(actor));
     return code;
 }
+// A timer is local unless its cook asks for a phone alert. The opaque ID
+// changes on every resume so late cancellation cannot stop the next run.
+static int cooking_alert(Request *r) {
+    Str id = str(r->in, "timer"), device = str(r->in, "device"), endpoint;
+    if (!integer(get(r->in, "actor"), r->actor, r->actor) || !id_ok(id) ||
+        !integer(get(r->in, "delay"), 0, 12 * 3600000))
+        return 400;
+    I delay = num(r->in, "delay");
+    if (!exec_sql("BEGIN IMMEDIATE"))
+        return 500;
+    {
+        QUERY(q, "SELECT endpoint FROM devices WHERE session=? AND actor=?", TXT(r->sid), INT(r->actor));
+        if (!next(q))
+            return 409;
+        endpoint = cs(q, 0);
+        if (!eq(device, digest(endpoint)))
+            return 409;
+    }
+    if (!delay)
+        RUN("DELETE FROM cooking_alerts WHERE endpoint=? AND timer=?", TXT(endpoint), TXT(id));
+    else {
+        RUN("DELETE FROM cooking_alerts WHERE endpoint=? AND due<?", TXT(endpoint), INT(r->now - 30000));
+        if (RUN("INSERT INTO cooking_alerts SELECT ?1,?2,?3 WHERE "
+                "(SELECT count(*) FROM cooking_alerts WHERE endpoint=?1 AND timer<>?2)<2 "
+                "ON CONFLICT(endpoint,timer) DO UPDATE SET due=excluded.due",
+                TXT(endpoint), TXT(id), INT(r->now + delay)) != 1)
+            return 409;
+    }
+    if (!commit_db())
+        return 500;
+    wake_delivery();
+    return 204;
+}
 static int alerts(Request *r, bool configure) {
     Str op = configure ? str(r->in, "action") : "";
     bool details = yes(r->in, "details");
@@ -250,17 +296,19 @@ static int alerts(Request *r, bool configure) {
           "EXISTS(SELECT 1 FROM devices d JOIN sessions s ON s.digest=d.session AND s.actor=d.actor "
           "WHERE s.expires>?2 AND d.actor<>?3),"
           "EXISTS(SELECT 1 FROM devices d JOIN sessions s ON s.digest=d.session AND s.actor=d.actor "
-          "WHERE s.expires>?2 AND d.actor=?3 AND d.session<>?1)",
+          "WHERE s.expires>?2 AND d.actor=?3 AND d.session<>?1),"
+          "(SELECT endpoint FROM devices WHERE session=?1 LIMIT 1)",
           TXT(r->sid), INT(r->now), INT(r->actor));
     if (!next(q))
         return 500;
     r->out = OBJ(K("enabled", B(sqlite3_column_type(q, 0) != SQLITE_NULL)), K("details", B(ci(q, 0))),
                  K("actor", N(r->actor)), K("partner", B(ci(q, 1))), K("elsewhere", B(ci(q, 2))),
+                 K("device", sqlite3_column_type(q, 3) != SQLITE_NULL ? S(digest(cs(q, 3))) : NULL),
                  K("publicKey", S(vapid_public)));
     return 200;
 }
 // Return an absolute deadline, zero for more work, or -1 to wait for a commit.
-static I deliver_one(SendEnvelope send) {
+static I deliver_update(SendEnvelope send) {
     I now = ms(), rev, attempts, actor;
     J *sub = NULL, *u = NULL;
     bool details = false;
@@ -297,6 +345,38 @@ static I deliver_one(SendEnvelope send) {
     }
     RUN("DELETE FROM push_queue WHERE rev=? AND endpoint=?", INT(rev), TXT(endpoint));
     return mem.bad ? now + 5000 : 0;
+}
+static I deliver_one(SendEnvelope send) {
+    I due = -1, now = ms();
+    Str endpoint = NULL, timer = NULL;
+    J *sub = NULL;
+    int actor = 0;
+    {
+        QUERY(q, "SELECT a.due,a.endpoint,a.timer,d.subscription,d.actor,s.expires FROM cooking_alerts a "
+                 "JOIN devices d ON a.endpoint=d.endpoint JOIN sessions s ON d.session=s.digest "
+                 "AND d.actor=s.actor ORDER BY a.due LIMIT 1");
+        if (next(q) && (due = ci(q, 0)) <= now) {
+            endpoint = cs(q, 1);
+            timer = cs(q, 2);
+            if (ci(q, 5) > now && now - due < 30000) {
+                sub = cj(q, 3);
+                actor = (int)ci(q, 4);
+            }
+        }
+    }
+    if (mem.bad)
+        return now + 1000;
+    if (endpoint) {
+        // Claim once. A stop, sign-out or opt-out that won this race suppresses delivery.
+        if (RUN("DELETE FROM cooking_alerts WHERE endpoint=? AND timer=? AND due=?", TXT(endpoint),
+                TXT(timer), INT(due)) == 1 &&
+            sub)
+            send_alert(sub, actor, OBJ(K("kind", S("timer")), K("target", S(fmt("timer:%s", timer)))), false,
+                       send);
+        return mem.bad ? now + 1000 : 0;
+    }
+    I update = deliver_update(send);
+    return due >= 0 && (update < 0 || due < update) ? due : update;
 }
 static struct timespec deadline(I when) {
     return (struct timespec){.tv_sec = when / 1000, .tv_nsec = (when % 1000) * 1000000};

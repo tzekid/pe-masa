@@ -172,7 +172,7 @@ static int list_change(Request *r, J *h) {
             Str line = trim(s);
             if (n == 1)
                 first = line;
-            push(a, OBJ(K("text", S(line)), K("who", N(r->actor)), K("done", B(false))));
+            push(a, OBJ(K("id", S(token())), K("text", S(line)), K("who", N(r->actor)), K("done", B(false))));
         }
         if (!n)
             return 400;
@@ -216,7 +216,7 @@ static int list_change(Request *r, J *h) {
             (!old && len(a) >= 500) || (*due && (!task || !valid_day(due))))
             return 400;
         detail = trim(str(e, "text"));
-        J *entry = OBJ(K("id", task ? S(id) : NULL), K("text", S(detail)), K("due", *due ? S(due) : NULL),
+        J *entry = OBJ(K("id", S(*id ? id : token())), K("text", S(detail)), K("due", *due ? S(due) : NULL),
                        K("who", N(who_id)), K("done", B(yes(e, "done"))));
         title = fmt("%s %s %s", who, old ? "updated" : "added", what);
         if (task && (!old || num(old, "who") != who_id)) {

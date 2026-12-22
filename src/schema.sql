@@ -18,6 +18,10 @@ CREATE TABLE IF NOT EXISTS push_queue(
  endpoint TEXT NOT NULL REFERENCES devices(endpoint) ON DELETE CASCADE,
  due INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(rev,endpoint)) STRICT;
 CREATE INDEX IF NOT EXISTS push_due ON push_queue(due);
+-- Private to a single push subscription. No recipe, note or household event.
+CREATE TABLE IF NOT EXISTS cooking_alerts(
+ endpoint TEXT NOT NULL REFERENCES devices(endpoint) ON DELETE CASCADE,
+ timer TEXT NOT NULL, due INTEGER NOT NULL, PRIMARY KEY(endpoint,timer)) STRICT;
 CREATE TABLE IF NOT EXISTS recipe_notes(rev INTEGER PRIMARY KEY,dish TEXT NOT NULL,variant TEXT NOT NULL,author INTEGER NOT NULL,at INTEGER NOT NULL,body TEXT NOT NULL) STRICT;
 CREATE INDEX IF NOT EXISTS dish_notes ON recipe_notes(dish,rev);
 CREATE TABLE IF NOT EXISTS matches(key TEXT PRIMARY KEY, result TEXT NOT NULL, created INTEGER NOT NULL) STRICT;

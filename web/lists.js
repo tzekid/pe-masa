@@ -1,5 +1,6 @@
 function listSummary() {
   const count = remaining(groceries()).length;
+  if(purchases.length)return count+' left · '+purchases.length+' waiting to sync';
   return count ? count+' '+(count===1?'item':'items')+' left to buy this week' : 'Nothing left to buy';
 }
 function tick(action,value,checked,name) {
@@ -132,8 +133,8 @@ function shoppingGroups(all){
     const aisle=aisles.findIndex(([,keys])=>ids.length&&ids.every(id=>keys.includes(id)));
     groups[aisle<0?aisles.length:aisle].push(html);
   };
-  for(const row of all)if(row.left)put([row.id],groceryRow(row));
-  home.extras.forEach((item,i)=>{if(!item.done)put(manualMatch(item.text).choices,manualRow(item,i,'extras'))});
+  for(const row of all)if(row.left&&!inCart(row.id))put([row.id],groceryRow(row));
+  home.extras.forEach((item,i)=>{if(!item.done&&!inCart(extraKey(item,i)))put(manualMatch(item.text).choices,manualRow(item,i,'extras'))});
   return groups.map((group,i)=>items(aisles[i]?.[0]||'Other items',group.join(''))).join('');
 }
 function completed(title,count,html){
@@ -147,8 +148,8 @@ function shoppingView(rows,left){
   const extra=home.extras.map((x,i)=>x.done?manualRow(x,i,'extras'):'').join('');
   const sorted=!!(all.length||home.extras.length);
   const controls=`<div class="to-shop"><div class="line">
-    ${btn('copy',icon('copy',17)+'Copy remaining','plain')}
-    ${site.rewe?btn('basket',icon('bag',18)+'Shop at REWE','secondary'):''}
+    ${navigator.share?btn('share-list',icon('share',18)+'Share list',site.rewe?'plain':'secondary')+btn('copy',icon('copy',17),'plain square','','aria-label="Copy remaining groceries"'):btn('copy',icon('copy',17)+'Copy remaining','plain')}
+    ${site.rewe?btn('basket',icon('bag',18)+'Shop at REWE','secondary','',purchases.length?'disabled':''):''}
   </div></div>`;
   const emptyList=`<div class="empty-list">${art('market')}
     <h2>${sorted?'All covered':'Your shopping list is empty'}</h2>
@@ -158,7 +159,8 @@ function shoppingView(rows,left){
   const detail=all.length?stockDetail(rows[focusedItem]||all.find(x=>x.left)||all[0]):'';
   return `<div class="list-layout ${detail?'has-detail':''}">
     <section class="shopping-list">
-      ${left?controls+shoppingGroups(all):emptyList}
+      ${left?controls+shoppingGroups(all):purchases.length?'':emptyList}
+      ${pendingPurchases()}
       ${completed('Covered & extra',covered.length+done,covered.map(groceryRow).join('')+extra)}
       ${basics?'<details class="basic"><summary>Pantry basics · assumed at home</summary><ul>'+basics+'</ul></details>':''}
     </section>
@@ -194,8 +196,8 @@ function listsView(){
   return `<div class="lists ${task||!Object.keys(rows).length?'compact':''}">
     <div class="switcher" role="group" aria-label="Lists">
     ${['Groceries','Tasks'].map(label=>btn('list',label,'',label,'aria-pressed="'+(listTab===label)+'"')).join('')}</div>
-    <div class="list-title"><h1 class="display">${task?'Shared tasks':left?left+' to buy':'Groceries'}</h1>
-     ${(task?home.tasks.length:left)?art(task?'notebook':'market'):''}</div>
+    <div class="list-title"><h1 class="display">${task?'Shared tasks':left?left+' to buy':purchases.length?'In your cart':'Groceries'}</h1>
+     ${(task?home.tasks.length:left||purchases.length)?art(task?'notebook':'market'):''}</div>
     ${quickAdd(task?'tasks':'extras')}
     <div class="list-results">${task?tasksView():shoppingView(rows,left)}</div>
   </div>`;

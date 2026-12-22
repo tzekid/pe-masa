@@ -101,6 +101,22 @@ static void click(Phone *p, Str selector) {
 static void tap(Phone *p, Str action) {
     click(p, fmt("[data-do='%s']", action));
 }
+static void swipe(Phone *p, Str selector, int dx, int dy) {
+    J *start = js(p, fmt("(()=>{const b=document.querySelector(%s).getBoundingClientRect();"
+                         "return {x:Math.round(b.left+b.width/2),y:Math.round(b.top+b.height/2)}})()",
+                         json(S(selector))));
+    for (int i = 0; i <= 6; i++) {
+        J *points = arr();
+        if (i < 6)
+            push(points,
+                 OBJ(K("x", N(num(start, "x") + dx * i / 5)), K("y", N(num(start, "y") + dy * i / 5))));
+        call(p, "Input.dispatchTouchEvent",
+             OBJ(K("type", S(!i      ? "touchStart"
+                             : i < 6 ? "touchMove"
+                                     : "touchEnd")),
+                 K("touchPoints", points)));
+    }
+}
 static void tab(Phone *p, Str name) {
     click(p, fmt("nav [data-value='%s']", name));
 }

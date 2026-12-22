@@ -154,7 +154,11 @@ static enum MHD_Result reply(Connection *con, Request *r, int status, Str mime, 
     HEADER("Cross-Origin-Resource-Policy", "same-origin");
     HEADER("Permissions-Policy", policy);
     HEADER("Referrer-Policy", "no-referrer");
-    HEADER("Cache-Control", r->etag ? "private, no-cache, must-revalidate" : "private, no-store");
+    // Let repeat launches use the public fonts and sunflower artwork locally.
+    // All code, private assets and HTML still go through the origin.
+    HEADER("Cache-Control", !r->etag     ? "private, no-store"
+                            : r->artwork ? "private, max-age=604800"
+                                         : "private, no-cache, must-revalidate");
     if (r->etag)
         HEADER("ETag", r->etag);
     if (r->cookie)
@@ -196,6 +200,7 @@ static int serve_asset(Request *r, Connection *con, const Asset *asset, Bytes *d
                        bool *permanent) {
     *permanent = true;
     *mime = asset->mime;
+    r->artwork = !asset->locked && (eq(*mime, "font/woff2") || prefix(*mime, "image/"));
     r->etag = tags[asset - assets];
     if (matches_tag(lookup(con, MHD_HEADER_KIND, "If-None-Match"), r->etag))
         return 304;
@@ -276,6 +281,8 @@ static int route(Request *r, Client *c, Str path, Str method, Bytes *data, Str *
         return 200;
     }
     if (post) {
+        if (eq(path, "/api/timer"))
+            return cooking_alert(r);
         if (eq(path, "/api/change")) {
             int status = change(r);
             if (status == 200)
@@ -296,6 +303,8 @@ static int route(Request *r, Client *c, Str path, Str method, Bytes *data, Str *
             r->out = snapshot(r);
             if (!commit_db())
                 return 500;
+            // Separate local progress across sign-ins without exposing the session cookie.
+            put(r->out, "resume", S(digest(fmt("resume:%s", r->sid))));
             Str html = render_home(r->out);
             if (!html)
                 return 500;
@@ -304,8 +313,12 @@ static int route(Request *r, Client *c, Str path, Str method, Bytes *data, Str *
             *mime = "text/html; charset=utf-8";
             return 200;
         }
-        if (eq(path, "/api/state"))
-            return poll_state(r, c);
+        if (eq(path, "/api/state")) {
+            int status = poll_state(r, c);
+            if (status == 200 || status == 204)
+                renew(r);
+            return status;
+        }
         if (eq(path, "/api/notes"))
             return read_notes(r, lookup(con, MHD_GET_ARGUMENT_KIND, "id"),
                               lookup(con, MHD_GET_ARGUMENT_KIND, "before"));

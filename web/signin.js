@@ -1,8 +1,18 @@
 'use strict';
+// Signed-out, expired or changed account. Never restore the previous cook’s position.
+for(const id of [0,1])try{
+  sessionStorage.removeItem('pe-masa.kitchen.'+id);
+  sessionStorage.removeItem('pe-masa.drafts.'+id);
+  sessionStorage.removeItem('pe-masa.cart.'+id);
+  localStorage.removeItem('pe-masa.kitchen.'+id);
+}catch{}
 const button=document.getElementById('unlock');
 const hint=document.getElementById('hint');
 const greeting=document.getElementById('greeting');
 const code=location.pathname==='/join' ? location.hash.slice(1) : '';
+if(location.pathname==='/')navigator.serviceWorker?.addEventListener('message',e=>{
+  if(e.data?.open)history.replaceState(null,'','/#open='+encodeURIComponent(e.data.open));
+});
 if (code) history.replaceState(null,'',location.pathname);
 let prepared;
 async function post(route,data) {
@@ -25,7 +35,7 @@ function rejected(registered=false) {
   hint.textContent='If you already set up your passkey, sign in. Otherwise, use a fresh setup code.';
   button.textContent='Go to sign in';
   button.disabled=false;
-  button.onclick=()=>location.replace('/'+(location.hash.startsWith('#open=')||location.hash==='#save-place'?location.hash:''));
+  button.onclick=()=>location.replace('/'+(location.hash.startsWith('#open=')||location.hash.startsWith('#save-place')?location.hash:''));
 }
 // Older Safari versions support passkeys before the JSON convenience methods.
 function binary(text){

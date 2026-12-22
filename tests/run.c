@@ -260,15 +260,91 @@ static void shared_recipe(Phone *x, Phone *y) {
               "state').then(r=>r.json()).then(s=>Object.values(s.meals).some(t=>t.agreed?.cook===2))")));
     puts("PASS write and share a recipe, transfer quantities, start a timed step and agree to cook together");
 }
-static void browser_suite(void) {
-    test_identity();
-    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_addr = {.s_addr = htonl(INADDR_LOOPBACK)}};
+static void supermarket(Phone *p, Phone *other) {
+    size_phone(p, 390);
+    js(p, "Object.defineProperty(navigator,'share',{value:async d=>window.shared=d.text,configurable:true})");
+    tab(p, "Lists");
+    tab(other, "Lists");
+    see(p, "200 g spaghetti");
+    tap(p, "share-list");
+    CHECK(yyjson_mut_is_true(js(p, "shared.includes('200 g spaghetti')&&!shared.includes('Mara')")));
+    js(p, "Object.defineProperty(navigator,'onLine',{value:false,configurable:true});"
+          "dispatchEvent(new Event('offline'))");
+    click(p, "[aria-label='200 g spaghetti']");
+    click(p, "[aria-label='1 lemon']");
+    see(p, "Waiting to sync");
+    js(p, "dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))");
+    CHECK(yyjson_mut_is_true(js(p, "document.querySelectorAll('.pending-buy').length===2")));
+    tap(p, "share-list");
+    CHECK(yyjson_mut_is_true(js(p, "!shared.includes('200 g spaghetti')&&!shared.includes('1 lemon')")));
+    capture(p, "shop-offline");
+    // Delete a different line and buy one of the same items while the first phone is away.
+    click(other, "[aria-label='1 lemon']");
+    wait_ui(other, "!document.querySelector('.pending-buy')");
+    js(other, "(async()=>{const state=await fetch('/api/state').then(r=>r.json());"
+              "const index=state.extras.findIndex(x=>x.text==='Limes');"
+              "if(index<0)throw Error('Missing fixture');"
+              "const r=await fetch('/api/change',{method:'POST',headers:{'Content-Type':'application/json'},"
+              "body:JSON.stringify({revision:state.revision,actor:1,action:'delete',kind:'extras',index})});"
+              "if(!r.ok)throw Error(r.status)})()");
+    js(p, "delete navigator.onLine;dispatchEvent(new Event('online'))");
+    wait_ui(p, "!document.querySelector('.pending-buy')&&!document.querySelector('#sync').textContent");
+    wait_ui(other, "document.querySelectorAll('.completed [aria-checked=true]').length>=2");
+    CHECK(yyjson_mut_is_true(
+        js(other,
+           "fetch('/api/state').then(r=>r.json()).then(s=>['200 g spaghetti','1 lemon'].every(name=>"
+           "s.extras.find(x=>x.text===name)?.done)&&!s.extras.find(x=>x.text==='40 g parmesan')?.done)")));
+    tab(p, "Recipes");
+    click(p, ".own-recipes [data-recipe]");
+    tap(p, "k-share");
+    CHECK(yyjson_mut_is_true(js(
+        p,
+        "shared.includes('Lemon spaghetti')&&shared.includes('Boil the pasta')&&!shared.includes('Luca')")));
+    tap(p, "close");
+    puts("PASS phone share, offline checkoffs, concurrent shopping and deletion without toggling another "
+         "item");
+}
+static struct MHD_Daemon *serve_test(struct sockaddr_in *addr) {
     struct MHD_Daemon *d = MHD_start_daemon(
         MHD_USE_INTERNAL_POLLING_THREAD | MHD_USE_TLS | MHD_ALLOW_SUSPEND_RESUME, 0, NULL, NULL, handle, NULL,
-        MHD_OPTION_SOCK_ADDR, &addr, MHD_OPTION_THREAD_POOL_SIZE, 4u, MHD_OPTION_HTTPS_MEM_KEY, tls_key,
+        MHD_OPTION_SOCK_ADDR, addr, MHD_OPTION_THREAD_POOL_SIZE, 4u, MHD_OPTION_HTTPS_MEM_KEY, tls_key,
         MHD_OPTION_HTTPS_MEM_CERT, tls_cert, MHD_OPTION_URI_LOG_CALLBACK, start_request, NULL,
         MHD_OPTION_NOTIFY_COMPLETED, completed, NULL, MHD_OPTION_END);
     CHECK(d);
+    return d;
+}
+static void resume_cooking(Phone *p) {
+    J *setup =
+        call(p, "Page.addScriptToEvaluateOnNewDocument",
+             OBJ(K("source",
+                   S("Object.defineProperty(navigator,'standalone',{value:true});sessionStorage.clear()"))));
+    reopen(p, "/?cook#open=recipes");
+    click(p, ".own-recipes [data-recipe]");
+    click(p, "[data-ingredient='0']");
+    click(p, ".kitchen-foot [data-do=k-view]");
+    tap(p, "k-start");
+    CHECK(yyjson_mut_is_true(
+        js(p, "(()=>{const value=localStorage.getItem('pe-masa.kitchen.0');"
+              "return value&&!value.includes('spaghetti')&&!value.includes('Boil the pasta')})()")));
+    reopen(p, "/?resume#open=recipes");
+    tap(p, "k-timer");
+    see(p, "Boil the pasta");
+    tap(p, "k-pause");
+    reopen(p, "/?resume-again#open=recipes");
+    tap(p, "k-timer");
+    see(p, "Paused");
+    tap(p, "k-amounts");
+    wait_ui(p, "document.querySelector('.glance input').checked");
+    tap(p, "k-stop");
+    tap(p, "k-next");
+    tap(p, "k-finish");
+    call(p, "Page.removeScriptToEvaluateOnNewDocument", OBJ(K("identifier", S(str(setup, "identifier")))));
+    puts("PASS standalone cooking across lost tabs, checked ingredients and no saved private recipe text");
+}
+static void browser_suite(void) {
+    test_identity();
+    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_addr = {.s_addr = htonl(INADDR_LOOPBACK)}};
+    struct MHD_Daemon *d = serve_test(&addr);
     int fd = MHD_get_daemon_info(d, MHD_DAEMON_INFO_LISTEN_FD)->listen_fd;
     socklen_t sl = sizeof addr;
     CHECK(!getsockname(fd, (struct sockaddr *)&addr, &sl));
@@ -283,6 +359,55 @@ static void browser_suite(void) {
     permission_flow(x);
     apple_views(x);
     shared_recipe(x, y);
+    supermarket(x, y);
+    resume_cooking(x);
+    js(x, "location.hash='save-place='+encodeURIComponent('https://maps.apple.com/"
+          "?q=Corner+Cafe&ll=48.2,16.3')");
+    wait_ui(x, "document.querySelector('[name=name]')?.value==='Corner Cafe'&&!location.hash");
+    tap(x, "close");
+    js(x, "location.hash='save-place=https://maps.apple.com/?ll=48.2,16.3&q=Garden+Cafe'");
+    wait_ui(x, "document.querySelector('[name=name]')?.value==='Garden Cafe'&&!location.hash");
+    size_phone(x, 820);
+    js(x, "Object.defineProperty(visualViewport,'height',{configurable:true,value:390});"
+          "visualViewport.dispatchEvent(new Event('resize'))");
+    wait_ui(x, "document.body.classList.contains('keyboard-open') && "
+               "document.querySelector('dialog .foot').getBoundingClientRect().bottom<=391");
+    js(x, "delete visualViewport.height;visualViewport.dispatchEvent(new Event('resize'))");
+    size_phone(x, 390);
+    tap(x, "close");
+    CHECK(yyjson_mut_is_true(
+        js(x, "fetch('/api/places').then(r=>r.json()).then(b=>!b.items.some(p=>p.name==='Corner Cafe'))")));
+    CHECK(RUN("UPDATE sessions SET expires=? WHERE actor=0", INT(ms() + 600000)) >= 1);
+    CHECK(yyjson_mut_is_true(js(x, "fetch('/api/state').then(r=>r.ok)")));
+    {
+        QUERY(q, "SELECT max(expires) FROM sessions WHERE actor=0");
+        CHECK(next(q) && ci(q, 0) > ms() + 13LL * 86400000);
+    }
+    puts("PASS Maps link previews without saving, read-only visits renew the session");
+    wait_ui(x, "navigator.serviceWorker.controller");
+    call(x, "Page.navigate", OBJ(K("url", S("about:blank"))));
+    call(y, "Page.navigate", OBJ(K("url", S("about:blank"))));
+    wait_ui(x, "location.href==='about:blank'");
+    wait_ui(y, "location.href==='about:blank'");
+    pthread_mutex_lock(&lock);
+    stopping = true;
+    pthread_cond_signal(&alarm_changed);
+    pthread_mutex_unlock(&lock);
+    pthread_join(timer, NULL);
+    MHD_stop_daemon(d);
+    navigate(x, "/?trip#open=groceries");
+    see(x, "Can’t reach pe masă");
+    CHECK(yyjson_mut_is_true(
+        js(x, "!document.querySelector('#initial')&&!document.body.innerText.includes('Mara')&&"
+              "!document.body.innerText.includes('spaghetti')&&location.hash==='#open=groceries'")));
+    CHECK(yyjson_mut_is_true(js(x, "caches.keys().then(keys=>!keys.length)")));
+    capture(x, "offline-recovery");
+    stopping = false;
+    d = serve_test(&addr);
+    CHECK(!pthread_create(&timer, NULL, timer_main, NULL));
+    js(x, "dispatchEvent(new Event('online'))");
+    see(x, "40 g parmesan");
+    puts("PASS real server outage, data-free offline launch, restored groceries after reconnect");
     stop_phones();
     pthread_mutex_lock(&lock);
     stopping = true;

@@ -25,7 +25,7 @@ function closeSheet() {
   queueMicrotask(()=>{
     flush();
     if(sheet.open)return;
-    if(pushTarget&&!working){const t=pushTarget;pushTarget='';openTarget(t);return}
+    if(finishPush())return;
     if(pendingNotice){const u=pendingNotice;pendingNotice=null;if(unread(u.target))showNotice(u)}
     if(repaintAfterSheet || (screenTab==='Places'&&!tripKey&&book.dirty))draw();
     else if(screenTab==='Places'&&book.rev<home.placeRevision&&!book.error)loadPlaces();
@@ -87,6 +87,7 @@ function render(reset=false) {
 }
 let viewedDate=first;
 function go(tab,key,anchor='') {
+  pushTarget='';pendingRev=0;
   if(screenTab==='Camera'&&tab!=='Camera')pauseCamera();
   viewedDate=anchor||(key&&!key.startsWith('outing:')?dayOf(key):tab==='Today'?first:'');
   $('#nudge').replaceChildren();
@@ -122,10 +123,12 @@ function show(next) {
   endSelector();
   if(next&&screenTab==='Camera')pauseCamera();
   if (next) modal=next;
+  sheet.classList.toggle('pull-sheet',['kitchen','notes','profile','updates'].includes(modal.type));
   sheet.innerHTML = modals[modal.type]();
   if (!sheet.open) sheet.showModal();
   if(modal.type==='settings'&&pushState&&!pushState.enabled)snoozeAlerts();
   syncKitchen();
+  if(modal.type==='kitchen')refreshTimerButtons();
   if(modal.type==='pinSelect')chooseOnMap();
   if(modal.type==='tripPick'&&modal.draft.restoreSpot&&book.rev>=home.placeRevision){
     modal.draft.restoreSpot=false;
@@ -179,6 +182,13 @@ function editStock(id) {
 function listName() { return listTab==='Tasks'?'tasks':'extras'; }
 async function copyList() {
   return copyText(remaining(groceries()).join('\n'),'Remaining groceries');
+}
+async function shareText(text,url){
+  if(!text)return;
+  try{await navigator.share(url?{text,url}:{text})}
+  catch(error){
+    if(error.name!=='AbortError')show({type:'copy',value:[text,url].filter(Boolean).join('\n'),label:'Copy to share'});
+  }
 }
 async function copyText(text,label){
   try {
@@ -289,6 +299,7 @@ function handle(action,value,anchor) {
     case 'shopping': listTab='Groceries'; go('Lists'); break;
     case 'bought': {
       const row=groceries()[value];
+      if(row.left)return buyStock(row);
       if (!row.left && !row.bought) { editStock(value); break; }
       updateStock(value,{held:row.held,bought:row.left?row.bought+row.left:0,assumed:false});
       break;
@@ -302,6 +313,9 @@ function handle(action,value,anchor) {
       break;
     }
     case 'copy': copyList(); break;
+    case 'share-list': shareText(remaining(groceries()).join('\n'));break;
+    case 'cancel-buy': cancelBuy(value);break;
+    case 'dismiss-changes': changedItems.clear();redrawCart();break;
     case 'manual': {
       const index=value===''?null:Number(value);
       const kind=listName();
@@ -321,6 +335,7 @@ function handle(action,value,anchor) {
     }
     case 'tick': {
       const kind=listName(), index=Number(value);
+      if(kind==='extras'&&!home.extras[index].done)return buyExtra(home.extras[index],index);
       const change={action,kind,index};
       commit(change,()=>{
         render();
@@ -328,7 +343,7 @@ function handle(action,value,anchor) {
       });
       break;
     }
-    case 'undo': if (undo) undo(); notify(); break;
+    case 'undo': {const revert=undo;notify();if(revert)revert();break}
     case 'clear': show({type:'clear'}); break;
   }
 }
@@ -430,9 +445,19 @@ document.addEventListener('submit',event=>{
     $('.compose')?.scrollIntoView({block:'nearest'});
   });
 });
-window.visualViewport?.addEventListener('resize',()=>{
-  document.body.classList.toggle('keyboard-open',innerHeight-window.visualViewport.height>130 && window.visualViewport.scale===1);
-});
+// iPhone's software keyboard can pan the visual viewport without resizing
+// the layout viewport. Keep the dialog's actions inside the visible rectangle.
+function fitKeyboard(){
+  const view=window.visualViewport;
+  const typing=view&&view.scale===1&&innerHeight-view.height>125;
+  document.body.classList.toggle('keyboard-open',!!typing);
+  if(typing){
+    sheet.style.setProperty('--visible',view.height+'px');
+    sheet.style.setProperty('--covered',Math.max(0,innerHeight-view.height-view.offsetTop)+'px');
+  }
+}
+window.visualViewport?.addEventListener('resize',fitKeyboard);
+window.visualViewport?.addEventListener('scroll',fitKeyboard);
 document.addEventListener('keydown',e=>{
   if(working||e.isComposing||e.defaultPrevented||e.altKey||e.shiftKey)return;
   if(e.metaKey||e.ctrlKey){
@@ -450,8 +475,43 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();kitchenAction(e.key==='ArrowLeft'?'k-prev':'k-next');
   }
 });
+// Only reading sheets can be pulled away. Leave form fields, maps, text
+// selection and iPhone edge gestures to the browser.
+let pull;
+sheet.addEventListener('pointerdown',e=>{
+  if(wide.matches||working||!e.isPrimary||e.pointerType!=='touch'||e.target.closest('button,a,input,textarea')||
+     e.clientX<22||e.clientX>innerWidth-22||getSelection()?.type==='Range')return;
+  const step=e.target.closest('.instruction');
+  if(!step&&!e.target.closest('.pull-sheet .modal-head'))return;
+  pull={owner:modal,id:e.pointerId,x:e.clientX,y:e.clientY,step};
+  sheet.setPointerCapture(e.pointerId);
+});
+sheet.addEventListener('pointermove',e=>{
+  if(!pull||pull.id!==e.pointerId||pull.owner!==modal||pull.step)return;
+  sheet.style.transform='translateY('+Math.max(0,e.clientY-pull.y)+'px)';
+});
+function releasePull(e){
+  if(!pull||pull.id!==e.pointerId)return;
+  const {x,y,owner,step}=pull;
+  pull=null;
+  sheet.style.transform='';
+  if(owner!==modal||working||e.type!=='pointerup')return;
+  const dx=e.clientX-x,dy=e.clientY-y;
+  if(step){
+    if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.6)kitchenAction(dx<0?'k-next':'k-prev');
+  }else if(dy>72&&dy>Math.abs(dx))dismissSheet();
+}
+for(const name of ['pointerup','pointercancel','lostpointercapture'])sheet.addEventListener(name,releasePull);
 sheet.addEventListener('cancel',e=>{e.preventDefault();dismissSheet();});
 tripKey=todayOuting();
+// Recovery also works when Lock Screen alerts are turned off.
+let workerRegistration;
+function registerWorker(){
+  return workerRegistration??=navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'})
+    .catch(error=>{workerRegistration=null;throw error});
+}
+if('serviceWorker' in navigator)registerWorker().catch(()=>{});
+if(purchases.length&&!location.hash){screenTab='Lists';listTab='Groceries';tripKey=''}
 render();
 
 enterAlerts();

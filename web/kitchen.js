@@ -1,5 +1,6 @@
-// Progress and deadlines belong to this phone tab, never to the other cook.
+// Only this signed-in cook can resume. Retain position, never recipe text.
 const kitchenKey='pe-masa.kitchen.'+home.actor;
+const resumeID=home.resume;
 const recipeGuide=id=>{
   if(personal(id))return cardGuide(kitchen.progress[id]?.edition||recipes[id]);
   const [ingredients,method]=guides.recipes[id];
@@ -7,25 +8,88 @@ const recipeGuide=id=>{
 };
 const kitchen={progress:{},timers:[],last:''};
 try{
-  const saved=JSON.parse(sessionStorage.getItem(kitchenKey));
-  if(saved&&saved.at>Date.now()-12*3600000){
+  let saved=JSON.parse(sessionStorage.getItem(kitchenKey));
+  if(installed)try{
+    const disk=JSON.parse(localStorage.getItem(kitchenKey));
+    if(disk?.at>(saved?.at||0))saved=disk;
+    if(disk&&(disk.resume!==resumeID||disk.at<=Date.now()-12*3600000))localStorage.removeItem(kitchenKey);
+  }catch{}
+  if(saved&&saved.resume===resumeID&&saved.at>Date.now()-12*3600000){
     for(const [id,p] of Object.entries(saved.progress)){
       if(!Array.isArray(p.checked)||!Object.hasOwn(recipes,id))continue;
-      if(personal(id)&&p.edition?.version!==recipes[id].version)continue;
-      if(recipeGuide(id).steps[p.step])kitchen.progress[id]={checked:p.checked,step:p.step,edition:personal(id)?recipes[id]:undefined};
+      if(personal(id)&&p.version!==recipes[id].version)continue;
+      if(recipeGuide(id).steps[p.step])kitchen.progress[id]={checked:p.checked,step:p.step,edition:personal(id)?recipes[id]:undefined,version:p.version};
     }
-    kitchen.timers=saved.timers.filter(t=>kitchen.progress[t.id]&&recipeGuide(t.id).steps[t.step]?.timer).slice(0,2);
+    kitchen.timers=saved.timers.filter(t=>Object.hasOwn(kitchen.progress,t.id)&&Number.isFinite(t.end)&&recipeGuide(t.id).steps[t.step]?.timer).slice(0,2);
     if(kitchen.progress[saved.last])kitchen.last=saved.last;
   }
 }catch{}
 function saveKitchen(){
-  try{sessionStorage.setItem(kitchenKey,JSON.stringify({...kitchen,at:Date.now()}))}catch{}
+  const data=JSON.stringify({...kitchen,resume:resumeID,at:Date.now()},(key,v)=>key==='edition'?undefined:v);
+  try{sessionStorage.setItem(kitchenKey,data)}catch{}
+  if(installed)try{localStorage.setItem(kitchenKey,data)}catch{}
 }
 const minutesLeft=ms=>Math.max(0,Math.ceil(ms/1000));
 function timeLeft(t){return t.paused??Math.max(0,t.end-Date.now())}
 function dial(ms){
   const n=minutesLeft(ms);
   return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+}
+const alerting=new WeakSet();
+function timerAlertButton(t,index){
+  if(t.done||t.paused&&!t.alert||(!pushState?.enabled&&!t.alert))return '';
+  const label=alerting.has(t)?'Saving…':t.uncertain==='arm'?'Retry alert':t.uncertain?'Retry cancel':t.alert?'Alert set':'Alert me';
+  return btn('k-alert',icon('bell',16)+label,'timer-alert',index,
+    'aria-pressed="'+!!(t.alert&&!t.uncertain)+'" '+(alerting.has(t)?'disabled':''));
+}
+function refreshTimerButtons(){
+  for(const node of document.querySelectorAll('[data-alarm]')){
+    const i=Number(node.dataset.alarm),t=kitchen.timers[i];
+    if(!t)continue;
+    node.innerHTML=timerAlertButton(t,i);
+    for(const button of node.parentElement.querySelectorAll('[data-do=k-stop],[data-do=k-pause]'))button.disabled=alerting.has(t);
+  }
+  const hint=$('#alarmHint');
+  if(hint)hint.textContent=pushState?.enabled?'Keep this open for sound. Alerts need a connection.':'Keep this open with sound on for the timer.';
+}
+function clearTimerAlerts(){
+  for(const t of kitchen.timers){delete t.alert;delete t.rearm;delete t.uncertain}
+  saveKitchen();refreshTimerButtons();
+}
+async function setTimerAlert(t,enable){
+  if(alerting.has(t))return;
+  const alert=t.alert||(enable?{timer:crypto.randomUUID().replaceAll('-',''),device:pushState?.device}:null);
+  if(!alert?.device)return;
+  // Persist the ID before the request. A suspended page can be evicted before the response.
+  if(enable)t.alert=alert;
+  t.uncertain=enable?'arm':'cancel';
+  alerting.add(t);saveKitchen();refreshTimerButtons();
+  try{
+    const response=await fetch('/api/timer',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({actor:home.actor,...alert,delay:enable?Math.max(1,timeLeft(t)):0}),
+      keepalive:true,signal:AbortSignal.timeout(6000)});
+    if(!response.ok){
+      if(enable&&response.status===409)delete t.alert;
+      throw Error();
+    }
+    if(!enable)delete t.alert;
+    delete t.uncertain;
+    const text=enable?'Alert set for this device.':'Alert cancelled.';
+    const area=$('#kitchenAlert');
+    if(area){area.className='sr-only';area.textContent=text}
+  }catch{
+    if(!t.alert)delete t.uncertain;
+    const text=enable?'Alert unconfirmed. Keep this open for sound.':'An alert may still arrive.';
+    const area=$('#kitchenAlert');
+    if(area){area.className='hint';area.textContent=text}else notify(text);
+  }finally{
+    alerting.delete(t);saveKitchen();refreshTimerButtons();
+  }
+}
+function openTimer(key){
+  const t=kitchen.timers.find(t=>t.alert?.timer===key);
+  if(!t){notify('This timer has ended.');return}
+  openKitchen(t.id,true,t.step);
 }
 let kitchenInterval,sound,screenLock,locking=false;
 async function keepScreen(){
@@ -63,7 +127,9 @@ function tickKitchen(){
     const label=ms?(t.paused?'Paused · ':'')+dial(ms):'Time’s up';
     for(const el of document.querySelectorAll('[data-kclock="'+index+'"]'))if(el.textContent!==label)el.textContent=label;
     if(!ms&&!t.done){
-      t.done=true;ring();saveKitchen();
+      t.done=true;
+      if(!document.hidden&&Date.now()-t.end<3000)ring();
+      saveKitchen();refreshTimerButtons();
       const alert=$('#kitchenAlert')||$('#kitchenBar');
       if(alert)alert.setAttribute('role','status');
       if(alert?.id==='kitchenAlert')alert.textContent=recipeGuide(t.id).steps[t.step].timer+' · Time’s up';
@@ -74,7 +140,11 @@ function tickKitchen(){
     }
     if(ms&&!t.paused)running=true;
   });
-  if(!running){clearInterval(kitchenInterval);keepScreen()}
+  if(!running){clearTimeout(kitchenInterval);keepScreen()}
+  else if(!document.hidden){
+    const deadlines=kitchen.timers.filter(t=>!t.done&&!t.paused).map(t=>((timeLeft(t)-1)%1000)+1);
+    kitchenInterval=setTimeout(tickKitchen,Math.max(16,Math.min(...deadlines)));
+  }
 }
 function syncKitchen(){
   const bar=$('#kitchenBar');
@@ -83,17 +153,17 @@ function syncKitchen(){
   bar.hidden=!id||modal?.type==='kitchen';
   const resume=kitchen.timers.map((t,i)=>btn('k-timer',icon('clock',18)+esc(recipeGuide(t.id).steps[t.step].timer)+' <b data-kclock="'+i+'"></b>','timer-pill',i)).join('');
   bar.innerHTML=resume||(!id?'':'<div class="resume-pill">'+btn('k-resume',icon('recipes',18)+'Resume '+esc((kitchen.progress[id]?.edition||recipes[id]).name),'timer-pill',id)+btn('k-hide',icon('close',17),'','','aria-label="Hide cooking shortcut"')+'</div>');
-  clearInterval(kitchenInterval);
-  if(kitchen.timers.length){kitchenInterval=setInterval(tickKitchen,400);tickKitchen()}
+  clearTimeout(kitchenInterval);
+  if(kitchen.timers.length&&!document.hidden)tickKitchen();
   keepScreen();
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncKitchen();else keepScreen()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncKitchen();else{clearTimeout(kitchenInterval);keepScreen()}});
 function openKitchen(id,steps=false,step){
   if(personal(id)&&!kitchen.timers.some(t=>t.id===id)){
     if(!home.book?.[id]){kitchen.last='';delete kitchen.progress[id];saveKitchen();closeSheet();notify('That recipe was removed.');return}
     if(kitchen.progress[id]?.edition?.version!==recipes[id].version)delete kitchen.progress[id];
   }
-  const p=kitchen.progress[id]??={checked:[],step:0,edition:personal(id)?recipes[id]:undefined};
+  const p=kitchen.progress[id]??={checked:[],step:0,edition:personal(id)?recipes[id]:undefined,version:recipes[id].version};
   if(step!==undefined)p.step=step;
   if(steps){kitchen.last=id;saveKitchen()}
   show({type:'kitchen',id,steps,v:variant(id)});
@@ -114,6 +184,7 @@ function kitchenSheet(){
   const active=kitchen.timers.some(t=>t.id===id&&t.step===p.step);
   const timers=kitchen.timers.map((t,i)=>`<div class="clock-row">
     <span><b>${esc(recipeGuide(t.id).steps[t.step].timer)}</b><strong role="timer" data-kclock="${i}">${t.done?'Time’s up':''}</strong></span>
+    <div data-alarm="${i}">${timerAlertButton(t,i)}</div>
     ${t.done?'':btn('k-pause',t.paused?'Resume':'Pause','plain',i)}
     ${btn('k-stop',t.done?'Done':'Stop','plain',i)}</div>`).join('');
   const start=step.seconds&&!active?(kitchen.timers.length<2?btn('k-start',icon('clock')+'Start '+dial(step.seconds*1000),'secondary wide'):empty('Stop a timer to start another.')):'';
@@ -126,7 +197,7 @@ function kitchenSheet(){
     btn(p.step+1<n?'k-next':'k-finish',p.step+1<n?'Next step '+icon('right',18):'Finish cooking','primary wide'):
     (changed?'':btn('k-plan','Plan','secondary',id))+btn('k-view',p.step?'Resume cooking':'Start cooking','primary wide',1);
   return dialogBody(esc(r.name),(!steps?top:'')+tabs+(steps?body:details),
-    `<div class="foot kitchen-foot"><div id="kitchenAlert" role="status" class="sr-only"></div>${timers}${timers?'<small>Keep this open with sound on for the timer.</small>':''}<div class="line">${actions}</div></div>`);
+    `<div class="foot kitchen-foot"><div id="kitchenAlert" role="status" class="sr-only"></div>${timers}${timers?'<small id="alarmHint"></small>':''}<div class="line">${actions}</div></div>`);
 }
 function kitchenAction(action,value){
   if(action==='k-hide'){kitchen.last='';saveKitchen();syncKitchen();return}
@@ -140,6 +211,12 @@ function kitchenAction(action,value){
   const {id}=modal,p=kitchen.progress[id];
   const t=kitchen.timers[+value];
   switch(action){
+    case 'k-share':{
+      const r=p.edition||recipes[id],guide=recipeGuide(id);
+      const ingredients=guide.ingredients.map(([name,amount,note])=>[amount,name,note].filter(Boolean).join(' '));
+      const steps=guide.steps.map((step,i)=>(i+1)+'. '+(step.seconds?dial(step.seconds*1000)+' · ':'')+step.body);
+      return shareText([r.name,ingredients.join('\n'),steps.join('\n')].join('\n\n'));
+    }
     case 'k-amounts':{
       modal.peek=!modal.peek;
       $('.glance button').setAttribute('aria-expanded',String(modal.peek));
@@ -159,16 +236,28 @@ function kitchenAction(action,value){
       if(kitchen.timers.length>=2||kitchen.timers.some(timer=>timer.id===id&&timer.step===p.step))return;
       unlockAudio();
       kitchen.timers.push({id,step:p.step,end:Date.now()+recipeGuide(id).steps[p.step].seconds*1000});break;
+    case 'k-alert':
+      if(t&&!t.done)setTimerAlert(t,t.uncertain?t.uncertain==='arm':!t.alert);
+      return;
     case 'k-stop':
+      if(!t||alerting.has(t))return;
+      if(t.alert&&!t.done)setTimerAlert(t,false);
       kitchen.timers.splice(+value,1);
       if(personal(id)&&!home.book?.[id]&&!kitchen.timers.some(t=>t.id===id)){
         delete kitchen.progress[id];kitchen.last='';saveKitchen();closeSheet();notify('That recipe was removed.');return;
       }
       break;
     case 'k-pause':
+      if(!t||alerting.has(t)||t.done)return;
       unlockAudio();
-      if(t.paused){t.end=Date.now()+t.paused;delete t.paused}
-      else if(timeLeft(t))t.paused=timeLeft(t);
+      if(t.paused){
+        t.end=Date.now()+t.paused;delete t.paused;
+        if(t.rearm&&(t.alert||pushState?.enabled))setTimerAlert(t,true);
+        delete t.rearm;
+      }else if(timeLeft(t)){
+        t.paused=timeLeft(t);
+        if(t.alert){t.rearm=true;setTimerAlert(t,false)}
+      }
       break;
   }
   saveKitchen();show();

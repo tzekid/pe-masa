@@ -136,6 +136,6 @@ function listChange(before,after) {
     extra.length && 'Extra now · '+brief(extra)].filter(Boolean).join(' · ');
 }
 function remaining(rows) {
-  return [...Object.values(rows).filter(r=>r.left).map(r=>quantity(r.id,r.left)),
-    ...home.extras.filter(x=>!x.done).map(x=>x.text)];
+  return [...Object.values(rows).filter(r=>r.left&&!inCart(r.id)).map(r=>quantity(r.id,r.left)),
+    ...home.extras.filter((x,i)=>!x.done&&!inCart(extraKey(x,i))).map(x=>x.text)];
 }
