@@ -1,0 +1,15 @@
+[Unit]
+Description=Private REWE Chromium session
+
+[Service]
+Type=simple
+RuntimeDirectory=pe-rewe
+RuntimeDirectoryMode=0700
+ExecStart=/bin/sh %h/services/pe-masa/browser.sh
+UMask=0077
+LimitCORE=0
+StandardOutput=null
+StandardError=null
+KillMode=mixed
+TimeoutStopSec=10
+RuntimeMaxSec=45min

@@ -1,0 +1,10 @@
+[Unit]
+Description=Private display socket for REWE
+BindsTo=pe-rewe.service
+After=pe-rewe.service
+
+[Socket]
+ListenStream=%t/pe-rewe/view
+SocketMode=0600
+Accept=yes
+RemoveOnStop=yes

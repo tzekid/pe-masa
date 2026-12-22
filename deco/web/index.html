@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fff8df"><meta name="color-scheme" content="light">
+<title>Camera · pe masă</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/camera.css">
+<script defer src="/passkey.js"></script><script defer src="/camera.js"></script><script defer src="/voice.js"></script></head>
+<body><main>
+<header><svg viewBox="0 0 42 42" aria-hidden="true"><g fill="currentColor"><ellipse cx="8" cy="18" rx="4" ry="5.6" transform="rotate(-25 8 18)"/><ellipse cx="16" cy="10" rx="4.3" ry="6" transform="rotate(-12 16 10)"/><ellipse cx="27" cy="10" rx="4.3" ry="6" transform="rotate(12 27 10)"/><ellipse cx="35" cy="18" rx="4" ry="5.6" transform="rotate(25 35 18)"/><path d="M21 19C16 19 14 23 10 28C6 34 10 39 15 37L21 36L27 37C33 39 36 33 32 28C28 23 26 19 21 19Z"/></g></svg><strong>pe masă</strong><a id="backHome" href="/" target="_top">Plans</a><button class="text" id="lock" hidden>Lock</button></header>
+<section id="gate">
+<div class="deco-mark" aria-hidden="true"></div><h1 id="welcome">Check the camera</h1>
+<p id="intro">Use your camera passkey. The camera stays off until you start it.</p>
+<button id="signin">Use passkey</button><p class="note" role="status" id="message"></p>
+</section>
+<section id="viewer" hidden>
+<div class="line"><h1>Camera</h1><span id="state" role="status">Ready</span></div>
+<div class="frame"><img id="image" alt="Live view" hidden><p id="blank">The camera is off.</p></div>
+<p class="note" id="hint" aria-live="polite"></p>
+<div class="actions">
+<button id="watch">Start live view</button>
+<button id="photo" class="secondary" aria-describedby="hint" disabled>
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6.5h3l1.7-3h6.6l1.7 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>
+<span id="photoLabel">Take photo</span></button>
+</div>
+<section id="voice" hidden>
+<div class="line"><strong>Talk</strong><button class="text" id="disarm" hidden>Mic off</button></div>
+<p class="note" role="status" id="voiceHint"></p>
+<button id="mic" class="secondary">Enable microphone</button>
+<button id="hold" type="button" aria-label="Hold to speak" aria-describedby="voiceHint" hidden>
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" rx="3" width="6" height="13"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg>
+<span id="talkLabel">Hold to talk</span><i id="level" aria-hidden="true"></i></button>
+</section>
+<button id="clear" class="secondary" hidden>Clear photo</button>
+<p class="note" id="deadline"></p>
+</section>
+<footer>On demand · No recordings</footer>
+</main></body></html>

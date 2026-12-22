@@ -1,0 +1,9 @@
+private/
+.DS_Store
+Pe-Masa-*.html
+/build/
+/deps/
+nob
+nob.old
+pe-masa
+*.sqlite*

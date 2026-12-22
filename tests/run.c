@@ -1,0 +1,349 @@
+#include <openssl/pem.h>
+#include <openssl/x509v3.h>
+#define PE_TEST
+#include "../src/service.c"
+#define CHECK(expr)                                                                                          \
+    do {                                                                                                     \
+        if (!(expr)) {                                                                                       \
+            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr);                                       \
+            exit(1);                                                                                         \
+        }                                                                                                    \
+    } while (0)
+#include "browser.h"
+#include "contracts.h"
+#include "reminders.h"
+static char temp_dir[] = "/tmp/pe-masa-tests-XXXXXX";
+static int cleanup_file(const char *file, const struct stat *meta, int flag, struct FTW *info) {
+    (void)meta;
+    (void)flag;
+    (void)info;
+    return remove(file);
+}
+static void cleanup(void) {
+    stop_phones();
+    nftw(temp_dir, cleanup_file, 24, FTW_DEPTH | FTW_PHYS);
+}
+static void accept_dialog(Phone *p) {
+    click(p, "dialog .foot button.primary");
+}
+static void flow(Phone *x, Phone *y) {
+    CHECK(yyjson_mut_is_true(
+        js(x, "(async()=>{const r=await fetch('/home.js',{cache:'no-store'});const tag=r.headers.get('etag');"
+              "const fresh=await fetch('/home.js',{cache:'no-store',headers:{'If-None-Match':tag}});"
+              "return r.ok && tag && fresh.status===304})()")));
+    capture(x, "today");
+    click(x, "[data-do=suggest][data-value=menemen-5]");
+    click(x, "[data-do=cook][data-value='1']");
+    accept_dialog(x);
+    see(x, "Withdraw");
+    see(y, "Yes, I’ll cook");
+    capture(y, "dinner");
+    tab(x, "Lists");
+    tap(y, "edit");
+    click(y, "[data-do=cook][data-value='0']");
+    accept_dialog(y);
+    see(x, "Luca asked you to cook");
+    click(x, "#nudge .live-update");
+    see(x, "Yes, I’ll cook");
+    capture(x, "change");
+    tap(x, "yes");
+    see(y, "Start at 18:42");
+    see(x, "Start at 18:42");
+    capture(x, "agreed");
+    tap(x, "shopping");
+    see(x, "Eggs");
+    CHECK(yyjson_mut_is_true(js(x, "!document.querySelector('[data-do=basket]')")));
+    capture(x, "groceries");
+    tab(y, "Recipes");
+    capture(y, "recipes");
+    click(y, ".shelf-link");
+    click(y, ".cook-tabs .recipe-notes");
+    see(y, "What should we remember?");
+    fill(y, "[name=recipeText]", "Less salt next time?");
+    click(y, ".note-foot button");
+    see(x, "Luca commented on Menemen");
+    click(x, "#nudge .live-update");
+    see(x, "Less salt next time?");
+    fill(x, "[name=recipeText]", "Yes, and six eggs.");
+    click(x, ".note-foot button");
+    see(y, "Yes, and six eggs.");
+    capture(y, "notes");
+    tap(y, "close");
+    tap(x, "close");
+    tab(x, "Lists");
+    click(x, "[data-do=list][data-value=Tasks]");
+    fill(x, "[name=quick]", "Walk Pip");
+    click(x, "[data-do=deadline]:nth-child(2)");
+    capture(x, "quick");
+    click(x, "#quickAdd button");
+    see(y, "Mara added a task");
+    click(y, "#nudge .live-update");
+    wait_ui(y, "document.querySelector('.highlight-task')?.innerText.includes('Walk Pip')");
+    click(y, ".highlight-task .details");
+    click(y, "[data-do=owner][data-value='1']");
+    fill(y, "[name=due]", date_at(ms(), 0));
+    accept_dialog(y);
+    see(x, "Luca took over a task");
+    click(x, ".live-update");
+    tab(x, "Today");
+    wait_ui(x, "document.querySelector('.due-row')?.innerText.includes('Walk Pip')");
+    capture(x, "today-task");
+    tab(x, "Lists");
+    tap(y, "tick");
+    see(x, "Luca finished a task");
+    click(x, "#nudge .live-update");
+    wait_ui(x, "document.querySelector('.completed[open] [aria-checked=true]')");
+    tab(x, "Recipes");
+    tap(x, "nutrition");
+    wait_ui(x, "document.querySelectorAll('.cards dl:not([hidden])').length===5");
+    click(x, ".shelf-link");
+    see(x, "Ripe tomatoes");
+    click(x, "[data-ingredient='0']");
+    click(x, ".kitchen-foot [data-do=k-view]");
+    tap(x, "k-next");
+    tap(x, "k-start");
+    capture(x, "cooking");
+    tap(x, "k-amounts");
+    wait_ui(x, "document.querySelector('.glance input').checked");
+    capture(x, "peek");
+    size_phone(x, 820);
+    wait_ui(x, "document.querySelector('.glance').getBoundingClientRect().right<=document.querySelector('."
+               "instruction').getBoundingClientRect().left");
+    capture(x, "countertop");
+    click(x, ".cook-tabs .recipe-notes");
+    wait_ui(x, "document.querySelector('.note-clocks [data-kclock]')?.innerText.includes(':')");
+    tap(x, "k-view");
+    see(x, "Soften the peppers");
+    size_phone(x, 390);
+    tap(x, "k-pause");
+    see(x, "Paused");
+    tap(x, "close");
+    tab(x, "Places");
+    foreground(x, 72, 100);
+    no_invite(x);
+    tap(x, "k-timer");
+    see(x, "Soften the peppers");
+    tap(x, "k-stop");
+    tap(x, "close");
+    see(x, "Where shall we go?");
+    tap(x, "p-add");
+    fill(x, "[name=name]", "Café Linden");
+    fill(x, "[name=address]", "Market Square");
+    click(x, "[data-do=p-category][data-value=coffee]");
+    accept_dialog(x);
+    see(y, "Mara saved a place");
+    click(y, "#nudge .live-update");
+    see(y, "Market Square");
+    tap(y, "p-like");
+    see(x, "Both want to go");
+    tap(x, "k-hide");
+    capture(x, "cafe");
+    click(x, ".quick-note summary");
+    fill(x, "[name=shortNote]", "Try the courtyard table.");
+    click(x, "#placeNote .primary");
+    see(y, "Try the courtyard table.");
+    capture(y, "place-note");
+    tap(x, "o-new");
+    click(x, "[data-do=o-day]:nth-child(2)");
+    fill(x, "#tripTime", "16:00");
+    fill(x, "#inviteNote", "Cake?");
+    accept_dialog(x);
+    see(y, "Mara invited you out");
+    click(y, "#nudge .live-update");
+    see(y, "Cake?");
+    capture(y, "outing");
+    tap(y, "o-change");
+    fill(y, "#tripTime", "16:30");
+    accept_dialog(y);
+    wait_ui(x, "document.querySelector('[data-do=o-yes]')");
+    tap(x, "o-yes");
+    see(y, "You’re going together");
+    tab(x, "Today");
+    click(x, "[data-do=tab][data-value=Week]");
+    capture(x, "week");
+    tap(x, "calendar-open");
+    tap(x, "calendar-enable");
+    see(x, "Copy subscription link");
+    tap(x, "calendar-disable");
+    tap(x, "calendar-confirm");
+    see(x, "Create my private link");
+    tap(x, "close");
+    size_phone(x, 320);
+    tab(x, "Recipes");
+    wait_ui(x, "document.documentElement.scrollWidth<=innerWidth");
+    size_phone(x, 820);
+    tab(x, "Today");
+    wait_ui(x, "document.querySelector('.agenda')&&document.documentElement.scrollWidth<=innerWidth");
+    capture(x, "tablet-plans");
+    size_phone(x, 1366);
+    capture(x, "desktop");
+    tab(x, "Places");
+    wait_ui(x, "document.getElementById('placeSearch')");
+    js(x, "document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}))");
+    wait_ui(x, "document.activeElement?.id==='placeSearch'");
+    tab(x, "Today");
+    tap(x, "profile");
+    tap(x, "logout");
+    see(x, "Sign in with a passkey");
+    CHECK(yyjson_mut_is_true(js(x, "Promise.all(['/api/state','/api/places','/api/notes?id=pork',"
+                                   "'/home.js'].map(u=>fetch(u))).then(rs=>rs.every(r=>r.status===401))")));
+    CHECK(RUN("DELETE FROM bindings WHERE actor=0") == 1);
+    click(x, "#unlock");
+    see(x, "Start at 18:42");
+    CHECK(yyjson_mut_is_true(js(x, "fetch('/api/places').then(r=>r.ok)")));
+    puts("PASS two phones: sign-in, proposals, grocery handoff, recipe notes, tasks, timers, places, "
+         "outings, subscriptions, legacy binding");
+}
+// Two edits started against the same snapshot must never overwrite each other.
+// Replay the rejected edit from the returned snapshot, as the UI would.
+static void competing_edits(Phone *p) {
+    J *results =
+        js(p, "(async()=>{ "
+              "const state = () => fetch('/api/state').then(r=>r.json()); "
+              "const edit = (revision, message) => fetch('/api/change', { "
+              "method:'POST', headers:{'Content-Type':'application/json'}, "
+              "body:JSON.stringify({actor:0, revision, action:'add-groceries', kind:'extras', message}) "
+              "}); "
+              "const before = await state(), items = ['Limes', 'Apples']; "
+              "const changes = await Promise.all(items.map(name=>edit(before.revision, name))); "
+              "const stale = changes.findIndex(r=>r.status===409); "
+              "if (stale<0 || changes[1-stale].status!==200) return false; "
+              "const latest = await changes[stale].json(); "
+              "if (latest.revision!==before.revision+1 || latest.extras.at(-1)?.text!==items[1-stale]) "
+              "return false; "
+              "if (!(await edit(latest.revision, items[stale])).ok) return false; "
+              "const after = await state(); "
+              "return after.revision===before.revision+2 && after.extras.length===before.extras.length+2 && "
+              "after.extras.at(-1)?.text===items[stale]; "
+              "})() ");
+    CHECK(yyjson_mut_is_true(results));
+    puts("PASS competing grocery edits, recovery and signed-out access");
+}
+static void shared_recipe(Phone *x, Phone *y) {
+    size_phone(x, 390);
+    tab(x, "Recipes");
+    tap(x, "card-edit");
+    fill(x, "[name=recipeName]", "Lemon spaghetti");
+    fill(x, "[name=duration]", "20");
+    fill(x, "[name=ingredients]", "200 g spaghetti\n1 lemon\n40 g parmesan");
+    fill(x, "[name=directions]",
+         "8 min: Boil the pasta in salted water.\nToss with lemon zest, parmesan and a splash of pasta "
+         "water.");
+    capture(x, "add-recipe");
+    accept_dialog(x);
+    see(x, "Add 3 to groceries");
+    see(y, "Mara added a recipe");
+    click(y, "#nudge .live-update");
+    see(y, "1 lemon");
+    capture(y, "our-recipe");
+    tap(y, "card-items");
+    see(y, "These ingredients are on your list.");
+    click(y, ".kitchen-foot [data-do=k-view]");
+    see(y, "Start 8:00");
+    tap(y, "close");
+    tap(y, "k-hide");
+    tap(x, "close");
+    tab(x, "Lists");
+    see(x, "200 g spaghetti");
+    tab(x, "Recipes");
+    click(x, ".own-recipes [data-do=schedule]");
+    tap(x, "pick-day");
+    click(x, "[data-do=cook][data-value='2']");
+    accept_dialog(x);
+    see(y, "Mara suggested");
+    click(y, "#nudge .live-update");
+    see(y, "Cook together");
+    tap(y, "yes");
+    see(x, "Start at 18:40");
+    CHECK(yyjson_mut_is_true(
+        js(x, "fetch('/api/"
+              "state').then(r=>r.json()).then(s=>Object.values(s.meals).some(t=>t.agreed?.cook===2))")));
+    puts("PASS write and share a recipe, transfer quantities, start a timed step and agree to cook together");
+}
+static void browser_suite(void) {
+    test_identity();
+    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_addr = {.s_addr = htonl(INADDR_LOOPBACK)}};
+    struct MHD_Daemon *d = MHD_start_daemon(
+        MHD_USE_INTERNAL_POLLING_THREAD | MHD_USE_TLS | MHD_ALLOW_SUSPEND_RESUME, 0, NULL, NULL, handle, NULL,
+        MHD_OPTION_SOCK_ADDR, &addr, MHD_OPTION_THREAD_POOL_SIZE, 4u, MHD_OPTION_HTTPS_MEM_KEY, tls_key,
+        MHD_OPTION_HTTPS_MEM_CERT, tls_cert, MHD_OPTION_URI_LOG_CALLBACK, start_request, NULL,
+        MHD_OPTION_NOTIFY_COMPLETED, completed, NULL, MHD_OPTION_END);
+    CHECK(d);
+    int fd = MHD_get_daemon_info(d, MHD_DAEMON_INFO_LISTEN_FD)->listen_fd;
+    socklen_t sl = sizeof addr;
+    CHECK(!getsockname(fd, (struct sockaddr *)&addr, &sl));
+    int port = ntohs(addr.sin_port);
+    CHECK(port > 0);
+    pthread_t timer;
+    CHECK(!pthread_create(&timer, NULL, timer_main, NULL));
+    Phone *x = join_phone(0, temp_dir, port), *y = join_phone(1, temp_dir, port);
+    reminders(x, y);
+    flow(x, y);
+    competing_edits(x);
+    permission_flow(x);
+    apple_views(x);
+    shared_recipe(x, y);
+    stop_phones();
+    pthread_mutex_lock(&lock);
+    stopping = true;
+    pthread_cond_signal(&alarm_changed);
+    pthread_mutex_unlock(&lock);
+    pthread_join(timer, NULL);
+    MHD_stop_daemon(d);
+}
+// Exercise the exact spawning path without an external model, store login or billable request.
+static int fixture_matcher(void) {
+    char prompt[16384];
+    size_t n = fread(prompt, 1, sizeof(prompt) - 1, stdin);
+    prompt[n] = 0;
+    if (!strstr(prompt, "ITEMS [\"tomatoes\"]") || access("schema.json", R_OK))
+        return 2;
+    FILE *f = fopen("result.json", "w");
+    if (!f)
+        return 3;
+    fputs("{\"items\":[{\"input\":0,\"choices\":[\"tomatoes\"],\"search\":\"Tomaten\"}]}", f);
+    return fclose(f) ? 4 : 0;
+}
+int main(int argc, char **argv) {
+    if (argc > 1 && eq(argv[1], "exec"))
+        return fixture_matcher();
+    umask(0077);
+    signal(SIGPIPE, SIG_IGN);
+    setenv("TZ", "Europe/Berlin", 1);
+    tzset();
+    unsetenv("BASKET_CLI");
+    CHECK(mkdtemp(temp_dir));
+    atexit(cleanup);
+    begin_scope();
+    CHECK(curl_global_init(CURL_GLOBAL_DEFAULT) == 0);
+    fido_init(0);
+    static const char example[] = {
+#embed "../deploy/household.example.json" suffix(, )
+        0};
+    J *sample = parse(example);
+    CHECK(configure(sample));
+    prepare_assets();
+    CHECK(open_store(temp_dir) && vapid_init());
+    recipes = parse(catalog);
+    products = parse(store_catalog);
+    char self[PATH_MAX];
+    CHECK(realpath(argv[0], self) && setenv("BASKET_CLI", self, 1) == 0);
+    Str choices = suggest("[\"tomatoes\"]");
+    CHECK(choices && eq(as_str(at(get(at(parse(choices), 0), "choices"), 0)), "tomatoes"));
+    CHECK(suggest("[\"unapproved\"]") == NULL);
+    unsetenv("BASKET_CLI");
+    puts("PASS isolated helper arguments, validated output and error cleanup");
+    browser_suite();
+    approvals_and_calendar();
+    rules();
+    updated_contracts();
+    queue_suite();
+    recovery_suite();
+    CHECK(!mem.bad);
+    join_basket();
+    close_db(db);
+    EVP_PKEY_free(vapid);
+    curl_global_cleanup();
+    end_scope();
+    return 0;
+}

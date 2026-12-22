@@ -1,0 +1,212 @@
+let working=false,controller=null,nextPoll,deferred=null,waitingReview=false;
+const syncLabel=document.getElementById('sync');
+const postJSON=(path,body)=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},
+  signal:AbortSignal.timeout(14000),body:JSON.stringify(body)});
+function applyUpdate(state) {
+  if (state.actor!==home.actor) {location.replace('/');return false}
+  if (state.revision<home.revision || state.revision===home.revision&&state.seen<=home.seen) return false;
+  const dataChanged=state.revision!==home.revision;
+  home=state;indexCards();
+  if(dataChanged){delta='';notify()}
+  updateBell();
+  paintDots();
+  return dataChanged;
+}
+function reviewNotice(){
+  if(!sheet.open||!deferred||!modal)return;
+  const type=modal.type;
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  let affected=false;
+  const draft=type==='tripEdit'||type==='tripStop'?modal:type==='tripPick'?modal.draft:null;
+  if(type==='card'||type==='removeCard'){
+    affected=!!modal.id&&(!same(home.book?.[modal.id],deferred.book?.[modal.id])||!same(home.meals,deferred.meals));
+    if(affected)waitingReview=true;
+  }else if(draft){
+    const current=deferred.outings.find(o=>o.id===draft.id);
+    affected=waitingReview||!!(draft.version&&draft.version!==current?.version);
+    if(affected)waitingReview=true;
+  }else if(type==='placeEdit'||type==='deletePlace'){
+    affected=waitingReview || !!(modal.version && deferred.updates.some(u=>u.rev>home.revision && u.target==='place:'+modal.id && !['placeReply','placeHeart'].includes(u.kind)));
+  }else if(type==='editor'||type==='remove'||type==='planner'){
+    const key=modal.key||(type==='planner'?modal.date+'/'+modal.slot:activeKey);
+    affected=!same(home.meals[key],deferred.meals[key]);
+  }else if(type==='manual')affected=!same(home[modal.kind],deferred[modal.kind]);
+  else if(type==='stock')affected=!same(home.stock[modal.id],deferred.stock[modal.id])||!same(home.meals,deferred.meals);
+  else if(type==='basket')affected=!same(home.stock,deferred.stock)||!same(home.extras,deferred.extras)||!same(home.meals,deferred.meals);
+  if(!affected&&!waitingReview)return;
+  if(type==='editor'||type==='card'||type==='removeCard'){
+    waitingReview=true;
+    sheet.querySelectorAll('.foot button.primary').forEach(button=>button.disabled=true);
+  }
+  if(draft){
+    for(const node of sheet.querySelectorAll('button.primary, [data-do=o-select], [data-do=o-switch], [data-do=o-add]'))node.disabled=true;
+  }
+  const archive=sheet.querySelector('[data-do="p-archive"]');
+  if(archive)archive.disabled=true;
+  const footer=sheet.querySelector('.modal-head');
+  if(sheet.querySelector('.stale'))return;
+  const text=modal.type==='card'?[...sheet.querySelectorAll('input,textarea')].map(e=>e.value).join('\n'):modal.type==='manual'?modal.text:modal.type==='editor'&&modal.v?.group==='custom'?modal.name:draft?.message||(modal.type==='placeEdit'?modal.note:'');
+  const clipboard=text?.trim()?`<details><summary>Save your text</summary><textarea readonly rows="2" aria-label="Your draft">${esc(text)}</textarea>${btn('keep-text','Copy draft','plain')}</details>`:'';
+  footer.insertAdjacentHTML('afterend',`<div role="status" class="stale">${esc(deferred.updates.find(x=>x.rev>home.revision)?.title||'The plan changed')}. ${modal.type==='basket'?'Reopen to check quantities.':'Your edit is still here.'} ${btn('review',modal.type==='basket'?'Refresh basket':'See latest and close edit','plain')}${clipboard}</div>`);
+}
+function receive(state){
+  if (state.revision<home.revision)return;
+  if (state.actor!==home.actor){location.replace('/');return}
+  if(state.revision===home.revision){applyUpdate(state);return}
+  if(!working&&modal?.type==='notes'){
+    const m=modal,prior=home.notes?.[m.target.slice(7)];
+    newNotice(state,home.revision);
+    if(applyUpdate(state))repaintAfterSheet=true;
+    deferred=null;
+    if(home.notes?.[m.target.slice(7)]!==prior)loadNotes(m);
+    return;
+  }
+  const known=deferred?.revision||home.revision;
+  if (state.revision>known)newNotice(state,known);
+  if(!working && state.placeRevision!==home.placeRevision && screenTab!=='Places' &&
+     ['meals','stock','tasks','extras','outings','book'].every(k=>JSON.stringify(home[k])===JSON.stringify(state[k]))){
+    deferred=null;applyUpdate(state);if(modal?.type==='updates')show();return;
+  }
+  if(working || sheet.open || document.activeElement?.matches('input,textarea')){
+    if(modal?.type==='kitchen'&&state.updates.some(u=>u.target===noteKey(modal.id)&&!u.read))sheet.querySelector('.recipe-notes')?.classList.add('has-news');
+    deferred=state;
+    reviewNotice();
+    if(modal?.type==='updates'){
+      const oldSlot=thread(activeKey);
+      if(applyUpdate(state)){
+        repaintAfterSheet=true;
+        if(screenTab==='Today'&&!showDetail&&!present(oldSlot))activeKey=priority(first);
+      }
+      deferred=null;show();
+    }
+    return;
+  }
+  const old=thread(activeKey);
+  const before=groceries();
+  deferred=null;
+  if(!applyUpdate(state))return;
+  if(thread(activeKey).agreed && JSON.stringify(old.agreed)!==JSON.stringify(thread(activeKey).agreed))delta=listChange(before,groceries());
+  if(screenTab==='Today'&&!showDetail&&!present(old))activeKey=priority(first);
+  render();
+}
+function flush(){
+  if(deferred&&!working&&(modal?.type==='notes'||!sheet.open&&!document.activeElement?.matches('input,textarea')))receive(deferred);
+}
+function wake(){
+  clearTimeout(nextPoll);controller?.abort();controller=null;
+  if(!document.hidden)nextPoll=setTimeout(refresh,20);
+}
+async function refresh(){
+  if(document.hidden)return;
+  if(!sheet.open&&today()!==first){
+    first=today();adding.due='';days=Array.from({length:7},(_,i)=>shift(first,i));go('Today');
+  }
+  const current=deferred||home;
+  if(working)return;
+  const request=new AbortController();controller=request;
+  let delay=100;
+  const cutoff=setTimeout(()=>request.abort(),30000);
+  try{
+    const res=await fetch('/api/state?wait=1',{headers:{'X-Household-Version':[current.actor,current.revision,current.seen].join('-')},signal:request.signal,cache:'no-store'});
+    if([401,403].includes(res.status)){location.replace('/');return}
+    if(!res.ok)throw Error();
+    syncLabel.textContent='';
+    if(res.status!==204){const data=await res.json();if(controller===request)receive(data)}
+  }catch{
+    if(request.signal.aborted && controller!==request)return;
+    syncLabel.textContent='Reconnecting… Your last saved plans are shown.';delay=3000;
+  }finally{
+    clearTimeout(cutoff);
+    if(controller===request&&!document.hidden)nextPoll=setTimeout(refresh,delay);
+  }
+}
+function canMerge(change,old,fresh){
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  if(change.action?.startsWith('outing.'))return false;
+  if(change.action?.startsWith('place.'))return false;
+  if(['reply','recipe.reply','add-task','add-groceries'].includes(change.action))return true;
+  if(change.key)return same(old.meals[change.key],fresh.meals[change.key])&&same(old.book,fresh.book);
+  if(change.action?.startsWith('card.'))return same(old.book,fresh.book)&&same(old.meals,fresh.meals);
+  if(change.kind)return same(old[change.kind],fresh[change.kind]);
+  if(change.action==='stock')return same(old.stock[change.id],fresh.stock[change.id])&&same(old.meals,fresh.meals);
+  return false;
+}
+async function commit(change,after=()=>render()){
+  if(working)return;
+  working=true;
+  document.body.classList.add('working');
+  clearTimeout(nextPoll);controller?.abort();controller=null;
+  try {
+    let source=home;
+    for(let attempt=0;attempt<2;attempt++){
+      const response=await postJSON('/api/change',{...change,revision:source.revision,actor:home.actor});
+      if(response.status===401){location.replace('/');return}
+      if(response.status===422){
+        const {message}=await response.json();
+        if(!sheet.open){notify(message);return}
+        sheet.querySelector('.request-error')?.remove();
+        sheet.querySelector('.modal-head').insertAdjacentHTML('afterend','<p class="request-error stale" role="alert">'+esc(message)+'</p>');
+        return;
+      }
+      if(!response.ok&&response.status!==409)throw Error();
+      const update=await response.json();
+      if(update.actor!==home.actor){location.replace('/');return}
+      if(update.placeData){acceptPlaces(update.placeData);delete update.placeData}
+      if(response.status===409){
+        if(!attempt && canMerge(change,home,update)){source=update;continue}
+        if(sheet.open){
+          deferred=update;
+          if(update.duplicate && modal.type==='placeEdit'){
+            const f=change.place;
+            modal.duplicate=book.items.find(p=>p.id!==modal.id && (f.link&&p.link===f.link||fold(p.name)===fold(f.name)&&p.address===f.address))||null;
+            modal.problem=modal.duplicate?'':'Already saved. Check your shared list.';
+            show();return;
+          }
+          if(change.action==='outing.propose'&&!update.outings.some(o=>o.id===change.id&&o.version!==change.outingVersion)){
+            waitingReview=true;
+            const head=sheet.querySelector('.modal-head');
+            head.insertAdjacentHTML('afterend','<div class="stale" role="status">That place changed. '+btn('review','See latest','plain')+'</div>');
+            sheet.querySelector('.foot button.primary').disabled=true;return;
+          }
+          if(change.action==='place.import'||change.action==='place.add'){
+            modal.problem='Already saved. Close to see your shared places.';show();return;
+          }
+          waitingReview=true;reviewNotice();
+          const button=sheet.querySelector('.foot button.primary');
+          if(button)button.disabled=true;
+          return;
+        }
+        applyUpdate(update);deferred=null;render();
+        notify('This changed. Check the latest version and try again.');return;
+      }
+      newNotice(update,home.revision);
+      applyUpdate(update);
+      if(deferred?.revision<=home.revision)deferred=null;
+      after();return;
+    }
+  } catch {
+    const message='Couldn’t confirm the change. Check your connection and try again.';
+    if(sheet.open){
+      const area=sheet.querySelector('.inner');
+      if(!area.querySelector('[role=alert]'))area.insertAdjacentHTML('afterbegin','<p role="alert">'+message+'</p>');
+      area.scrollTop=0;
+    }else notify(message);
+  } finally{
+    document.body.classList.remove('working');
+    working=false;flush();wake();
+  }
+}
+async function logout(){
+  closeSheet();
+  try{
+    const r=await postJSON('/auth/logout',{});
+    if(!r.ok)throw Error();
+    try {sessionStorage.removeItem(storageKey);sessionStorage.removeItem(kitchenKey);}catch{}
+    navigator.clearAppBadge?.().catch(()=>{});
+    location.replace('/');
+  }catch{notify('Couldn’t sign out. Reconnect and try again.')}
+}
+document.addEventListener('visibilitychange',()=>{wake();visibleAlert()});
+document.addEventListener('focusout',()=>setTimeout(flush,200));
+window.addEventListener('online',wake);
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});

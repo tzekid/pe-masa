@@ -1,0 +1,1105 @@
+{
+  "beans-both-500": {
+    "name": "Loaded beans",
+    "image": "kidney-both",
+    "minutes": 15,
+    "half": [
+      612,
+      39,
+      34,
+      32
+    ],
+    "needs": {
+      "beans": 500,
+      "sausages": 200,
+      "eggs": 2,
+      "fryingOil": 5
+    }
+  },
+  "beans-brats-500": {
+    "name": "Beans & sausages",
+    "image": "kidney-brats",
+    "minutes": 12,
+    "half": [
+      535,
+      33,
+      34,
+      27
+    ],
+    "needs": {
+      "beans": 500,
+      "sausages": 200,
+      "fryingOil": 5
+    }
+  },
+  "beans-eggs-500": {
+    "name": "Beans & eggs",
+    "image": "kidney",
+    "minutes": 10,
+    "half": [
+      347,
+      25,
+      33,
+      10
+    ],
+    "needs": {
+      "beans": 500,
+      "eggs": 2,
+      "fryingOil": 5
+    }
+  },
+  "chili-both-500": {
+    "name": "Loaded chili",
+    "image": "chili-both",
+    "minutes": 15,
+    "half": [
+      564,
+      36,
+      21,
+      35
+    ],
+    "needs": {
+      "chili": 500,
+      "sausages": 200,
+      "eggs": 2,
+      "fryingOil": 5
+    }
+  },
+  "chili-both-750": {
+    "name": "Loaded chili",
+    "image": "chili-both",
+    "minutes": 15,
+    "half": [
+      664,
+      43,
+      31,
+      38
+    ],
+    "needs": {
+      "chili": 750,
+      "sausages": 200,
+      "eggs": 2,
+      "fryingOil": 5
+    }
+  },
+  "chili-both-800": {
+    "name": "Loaded chili",
+    "image": "chili-both",
+    "minutes": 15,
+    "half": [
+      684,
+      45,
+      33,
+      38
+    ],
+    "needs": {
+      "chili": 800,
+      "sausages": 200,
+      "eggs": 2,
+      "fryingOil": 5
+    }
+  },
+  "chili-brats-500": {
+    "name": "Chili & sausages",
+    "image": "chili-brats",
+    "minutes": 12,
+    "half": [
+      488,
+      29,
+      21,
+      30
+    ],
+    "needs": {
+      "chili": 500,
+      "sausages": 200,
+      "fryingOil": 5
+    }
+  },
+  "chili-brats-750": {
+    "name": "Chili & sausages",
+    "image": "chili-brats",
+    "minutes": 12,
+    "half": [
+      588,
+      37,
+      30,
+      32
+    ],
+    "needs": {
+      "chili": 750,
+      "sausages": 200,
+      "fryingOil": 5
+    }
+  },
+  "chili-brats-800": {
+    "name": "Chili & sausages",
+    "image": "chili-brats",
+    "minutes": 12,
+    "half": [
+      608,
+      38,
+      32,
+      33
+    ],
+    "needs": {
+      "chili": 800,
+      "sausages": 200,
+      "fryingOil": 5
+    }
+  },
+  "chili-eggs-500": {
+    "name": "Chili & eggs",
+    "image": "beans",
+    "minutes": 10,
+    "half": [
+      299,
+      22,
+      20,
+      13
+    ],
+    "needs": {
+      "chili": 500,
+      "eggs": 2,
+      "fryingOil": 5
+    }
+  },
+  "chili-eggs-750": {
+    "name": "Chili & eggs",
+    "image": "beans",
+    "minutes": 10,
+    "half": [
+      399,
+      29,
+      30,
+      15
+    ],
+    "needs": {
+      "chili": 750,
+      "eggs": 2,
+      "fryingOil": 5
+    }
+  },
+  "chili-eggs-800": {
+    "name": "Chili & eggs",
+    "image": "beans",
+    "minutes": 10,
+    "half": [
+      419,
+      31,
+      32,
+      16
+    ],
+    "needs": {
+      "chili": 800,
+      "eggs": 2,
+      "fryingOil": 5
+    }
+  },
+  "chili-tuna-500": {
+    "name": "Chili & tuna",
+    "image": "tuna",
+    "minutes": 8,
+    "half": [
+      358,
+      23,
+      26,
+      15
+    ],
+    "needs": {
+      "chili": 500,
+      "tuna": 160
+    }
+  },
+  "chili-tuna-750": {
+    "name": "Chili & tuna",
+    "image": "tuna",
+    "minutes": 8,
+    "half": [
+      458,
+      31,
+      36,
+      18
+    ],
+    "needs": {
+      "chili": 750,
+      "tuna": 160
+    }
+  },
+  "chili-tuna-800": {
+    "name": "Chili & tuna",
+    "image": "tuna",
+    "minutes": 8,
+    "half": [
+      478,
+      32,
+      38,
+      18
+    ],
+    "needs": {
+      "chili": 800,
+      "tuna": 160
+    }
+  },
+  "egg-feta-1": {
+    "name": "Eggs & feta",
+    "image": "egg-feta",
+    "minutes": 8,
+    "half": [
+      428,
+      24,
+      1,
+      37
+    ],
+    "needs": {
+      "eggs": 1,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "egg-feta-10": {
+    "name": "Eggs & feta",
+    "image": "egg-feta",
+    "minutes": 10,
+    "half": [
+      773,
+      53,
+      2,
+      61
+    ],
+    "needs": {
+      "eggs": 10,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "egg-feta-2": {
+    "name": "Eggs & feta",
+    "image": "egg-feta",
+    "minutes": 8,
+    "half": [
+      467,
+      27,
+      1,
+      39
+    ],
+    "needs": {
+      "eggs": 2,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "egg-feta-3": {
+    "name": "Eggs & feta",
+    "image": "egg-feta",
+    "minutes": 8,
+    "half": [
+      505,
+      30,
+      1,
+      42
+    ],
+    "needs": {
+      "eggs": 3,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "egg-feta-4": {
+    "name": "Eggs & feta",
+    "image": "egg-feta",
+    "minutes": 8,
+    "half": [
+      543,
+      34,
+      1,
+      45
+    ],
+    "needs": {
+      "eggs": 4,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "egg-feta-5": {
+    "name": "Eggs & feta",
+    "image": "egg-feta",
+    "minutes": 8,
+    "half": [
+      581,
+      37,
+      2,
+      48
+    ],
+    "needs": {
+      "eggs": 5,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "egg-feta-6": {
+    "name": "Eggs & feta",
+    "image": "egg-feta",
+    "minutes": 8,
+    "half": [
+      620,
+      40,
+      2,
+      50
+    ],
+    "needs": {
+      "eggs": 6,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "egg-feta-7": {
+    "name": "Eggs & feta",
+    "image": "egg-feta",
+    "minutes": 8,
+    "half": [
+      658,
+      43,
+      2,
+      53
+    ],
+    "needs": {
+      "eggs": 7,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "egg-feta-8": {
+    "name": "Eggs & feta",
+    "image": "egg-feta",
+    "minutes": 10,
+    "half": [
+      696,
+      47,
+      2,
+      56
+    ],
+    "needs": {
+      "eggs": 8,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "egg-feta-9": {
+    "name": "Eggs & feta",
+    "image": "egg-feta",
+    "minutes": 10,
+    "half": [
+      734,
+      50,
+      2,
+      59
+    ],
+    "needs": {
+      "eggs": 9,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "egg-rice-1": {
+    "name": "Eggs & rice",
+    "image": "egg-rice",
+    "minutes": 10,
+    "half": [
+      251,
+      7,
+      35,
+      9
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 1,
+      "oil": 10
+    }
+  },
+  "egg-rice-10": {
+    "name": "Eggs & rice",
+    "image": "egg-rice",
+    "minutes": 12,
+    "half": [
+      595,
+      36,
+      37,
+      34
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 10,
+      "oil": 10
+    }
+  },
+  "egg-rice-2": {
+    "name": "Eggs & rice",
+    "image": "egg-rice",
+    "minutes": 10,
+    "half": [
+      289,
+      10,
+      35,
+      12
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 2,
+      "oil": 10
+    }
+  },
+  "egg-rice-3": {
+    "name": "Eggs & rice",
+    "image": "egg-rice",
+    "minutes": 10,
+    "half": [
+      327,
+      13,
+      35,
+      14
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 3,
+      "oil": 10
+    }
+  },
+  "egg-rice-4": {
+    "name": "Eggs & rice",
+    "image": "egg-rice",
+    "minutes": 10,
+    "half": [
+      366,
+      16,
+      36,
+      17
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 4,
+      "oil": 10
+    }
+  },
+  "egg-rice-5": {
+    "name": "Eggs & rice",
+    "image": "egg-rice",
+    "minutes": 10,
+    "half": [
+      404,
+      20,
+      36,
+      20
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 5,
+      "oil": 10
+    }
+  },
+  "egg-rice-6": {
+    "name": "Eggs & rice",
+    "image": "egg-rice",
+    "minutes": 10,
+    "half": [
+      442,
+      23,
+      36,
+      23
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 6,
+      "oil": 10
+    }
+  },
+  "egg-rice-7": {
+    "name": "Eggs & rice",
+    "image": "egg-rice",
+    "minutes": 10,
+    "half": [
+      480,
+      26,
+      36,
+      25
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 7,
+      "oil": 10
+    }
+  },
+  "egg-rice-8": {
+    "name": "Eggs & rice",
+    "image": "egg-rice",
+    "minutes": 12,
+    "half": [
+      519,
+      29,
+      36,
+      28
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 8,
+      "oil": 10
+    }
+  },
+  "egg-rice-9": {
+    "name": "Eggs & rice",
+    "image": "egg-rice",
+    "minutes": 12,
+    "half": [
+      557,
+      33,
+      36,
+      31
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 9,
+      "oil": 10
+    }
+  },
+  "eggs-1": {
+    "name": "Scrambled eggs",
+    "image": "eggs",
+    "minutes": 6,
+    "half": [
+      83,
+      3,
+      0,
+      8
+    ],
+    "needs": {
+      "eggs": 1,
+      "oil": 10
+    }
+  },
+  "eggs-10": {
+    "name": "Scrambled eggs",
+    "image": "eggs",
+    "minutes": 8,
+    "half": [
+      428,
+      33,
+      2,
+      33
+    ],
+    "needs": {
+      "eggs": 10,
+      "oil": 10
+    }
+  },
+  "eggs-2": {
+    "name": "Scrambled eggs",
+    "image": "eggs",
+    "minutes": 6,
+    "half": [
+      122,
+      7,
+      0,
+      11
+    ],
+    "needs": {
+      "eggs": 2,
+      "oil": 10
+    }
+  },
+  "eggs-3": {
+    "name": "Scrambled eggs",
+    "image": "eggs",
+    "minutes": 6,
+    "half": [
+      160,
+      10,
+      0,
+      13
+    ],
+    "needs": {
+      "eggs": 3,
+      "oil": 10
+    }
+  },
+  "eggs-4": {
+    "name": "Scrambled eggs",
+    "image": "eggs",
+    "minutes": 6,
+    "half": [
+      198,
+      13,
+      1,
+      16
+    ],
+    "needs": {
+      "eggs": 4,
+      "oil": 10
+    }
+  },
+  "eggs-5": {
+    "name": "Scrambled eggs",
+    "image": "eggs",
+    "minutes": 6,
+    "half": [
+      236,
+      16,
+      1,
+      19
+    ],
+    "needs": {
+      "eggs": 5,
+      "oil": 10
+    }
+  },
+  "eggs-6": {
+    "name": "Scrambled eggs",
+    "image": "eggs",
+    "minutes": 6,
+    "half": [
+      275,
+      20,
+      1,
+      22
+    ],
+    "needs": {
+      "eggs": 6,
+      "oil": 10
+    }
+  },
+  "eggs-7": {
+    "name": "Scrambled eggs",
+    "image": "eggs",
+    "minutes": 6,
+    "half": [
+      313,
+      23,
+      1,
+      24
+    ],
+    "needs": {
+      "eggs": 7,
+      "oil": 10
+    }
+  },
+  "eggs-8": {
+    "name": "Scrambled eggs",
+    "image": "eggs",
+    "minutes": 8,
+    "half": [
+      351,
+      26,
+      1,
+      27
+    ],
+    "needs": {
+      "eggs": 8,
+      "oil": 10
+    }
+  },
+  "eggs-9": {
+    "name": "Scrambled eggs",
+    "image": "eggs",
+    "minutes": 8,
+    "half": [
+      389,
+      29,
+      1,
+      30
+    ],
+    "needs": {
+      "eggs": 9,
+      "oil": 10
+    }
+  },
+  "menemen-1": {
+    "name": "Menemen",
+    "image": "menemen",
+    "minutes": 18,
+    "half": [
+      154,
+      5,
+      9,
+      11
+    ],
+    "needs": {
+      "tomatoes": 400,
+      "peppers": 100,
+      "eggs": 1,
+      "oil": 15,
+      "seasoning": 1
+    }
+  },
+  "menemen-10": {
+    "name": "Menemen",
+    "image": "menemen",
+    "minutes": 20,
+    "half": [
+      498,
+      34,
+      10,
+      35
+    ],
+    "needs": {
+      "tomatoes": 400,
+      "peppers": 100,
+      "eggs": 10,
+      "oil": 15,
+      "seasoning": 1
+    }
+  },
+  "menemen-2": {
+    "name": "Menemen",
+    "image": "menemen",
+    "minutes": 18,
+    "half": [
+      192,
+      8,
+      9,
+      13
+    ],
+    "needs": {
+      "tomatoes": 400,
+      "peppers": 100,
+      "eggs": 2,
+      "oil": 15,
+      "seasoning": 1
+    }
+  },
+  "menemen-3": {
+    "name": "Menemen",
+    "image": "menemen",
+    "minutes": 18,
+    "half": [
+      230,
+      12,
+      9,
+      16
+    ],
+    "needs": {
+      "tomatoes": 400,
+      "peppers": 100,
+      "eggs": 3,
+      "oil": 15,
+      "seasoning": 1
+    }
+  },
+  "menemen-4": {
+    "name": "Menemen",
+    "image": "menemen",
+    "minutes": 18,
+    "half": [
+      269,
+      15,
+      9,
+      19
+    ],
+    "needs": {
+      "tomatoes": 400,
+      "peppers": 100,
+      "eggs": 4,
+      "oil": 15,
+      "seasoning": 1
+    }
+  },
+  "menemen-5": {
+    "name": "Menemen",
+    "image": "menemen",
+    "minutes": 18,
+    "half": [
+      307,
+      18,
+      9,
+      22
+    ],
+    "needs": {
+      "tomatoes": 400,
+      "peppers": 100,
+      "eggs": 5,
+      "oil": 15,
+      "seasoning": 1
+    }
+  },
+  "menemen-6": {
+    "name": "Menemen",
+    "image": "menemen",
+    "minutes": 18,
+    "half": [
+      345,
+      21,
+      9,
+      24
+    ],
+    "needs": {
+      "tomatoes": 400,
+      "peppers": 100,
+      "eggs": 6,
+      "oil": 15,
+      "seasoning": 1
+    }
+  },
+  "menemen-7": {
+    "name": "Menemen",
+    "image": "menemen",
+    "minutes": 18,
+    "half": [
+      383,
+      25,
+      9,
+      27
+    ],
+    "needs": {
+      "tomatoes": 400,
+      "peppers": 100,
+      "eggs": 7,
+      "oil": 15,
+      "seasoning": 1
+    }
+  },
+  "menemen-8": {
+    "name": "Menemen",
+    "image": "menemen",
+    "minutes": 20,
+    "half": [
+      422,
+      28,
+      10,
+      30
+    ],
+    "needs": {
+      "tomatoes": 400,
+      "peppers": 100,
+      "eggs": 8,
+      "oil": 15,
+      "seasoning": 1
+    }
+  },
+  "menemen-9": {
+    "name": "Menemen",
+    "image": "menemen",
+    "minutes": 20,
+    "half": [
+      460,
+      31,
+      10,
+      33
+    ],
+    "needs": {
+      "tomatoes": 400,
+      "peppers": 100,
+      "eggs": 9,
+      "oil": 15,
+      "seasoning": 1
+    }
+  },
+  "pork": {
+    "name": "Pork steaks",
+    "image": "pork",
+    "minutes": 20,
+    "half": [
+      731,
+      64,
+      0,
+      53
+    ],
+    "needs": {
+      "pork": 700,
+      "oil": 10,
+      "seasoning": 1
+    }
+  },
+  "rice-feta": {
+    "name": "Rice & feta",
+    "image": "rice-feta",
+    "minutes": 7,
+    "half": [
+      558,
+      24,
+      36,
+      35
+    ],
+    "needs": {
+      "rice": 250,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "scramble-1": {
+    "name": "Feta scramble",
+    "image": "rice",
+    "minutes": 12,
+    "half": [
+      596,
+      27,
+      36,
+      38
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 1,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "scramble-10": {
+    "name": "Feta scramble",
+    "image": "rice",
+    "minutes": 14,
+    "half": [
+      940,
+      57,
+      37,
+      62
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 10,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "scramble-2": {
+    "name": "Feta scramble",
+    "image": "rice",
+    "minutes": 12,
+    "half": [
+      634,
+      31,
+      36,
+      40
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 2,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "scramble-3": {
+    "name": "Feta scramble",
+    "image": "rice",
+    "minutes": 12,
+    "half": [
+      672,
+      34,
+      36,
+      43
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 3,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "scramble-4": {
+    "name": "Feta scramble",
+    "image": "rice",
+    "minutes": 12,
+    "half": [
+      711,
+      37,
+      36,
+      46
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 4,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "scramble-5": {
+    "name": "Feta scramble",
+    "image": "rice",
+    "minutes": 12,
+    "half": [
+      749,
+      40,
+      37,
+      49
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 5,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "scramble-6": {
+    "name": "Feta scramble",
+    "image": "rice",
+    "minutes": 12,
+    "half": [
+      787,
+      44,
+      37,
+      51
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 6,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "scramble-7": {
+    "name": "Feta scramble",
+    "image": "rice",
+    "minutes": 12,
+    "half": [
+      825,
+      47,
+      37,
+      54
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 7,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "scramble-8": {
+    "name": "Feta scramble",
+    "image": "rice",
+    "minutes": 14,
+    "half": [
+      864,
+      50,
+      37,
+      57
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 8,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "scramble-9": {
+    "name": "Feta scramble",
+    "image": "rice",
+    "minutes": 14,
+    "half": [
+      902,
+      53,
+      37,
+      60
+    ],
+    "needs": {
+      "rice": 250,
+      "eggs": 9,
+      "feta": 250,
+      "oil": 10
+    }
+  },
+  "tantuni": {
+    "name": "Tantuni",
+    "image": "tantuni",
+    "minutes": 35,
+    "half": [965, 56, 102, 35],
+    "needs": {
+      "beef": 400, "lavash": 320, "tomatoes": 200, "onion": 100,
+      "parsley": 15, "sumac": 5, "paprika": 6, "sunflower": 30, "lemon": 1, "seasoning": 1
+    }
+  }
+}

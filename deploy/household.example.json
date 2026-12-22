@@ -1,0 +1,5 @@
+{
+  "host": "home.example.org",
+  "people": ["Mara", "Luca"],
+  "timezone": "Europe/Berlin"
+}

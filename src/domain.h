@@ -1,0 +1,183 @@
+#pragma once
+#include "db.h"
+#include "site.h"
+static Str const slots[] = {"breakfast", "lunch", "dinner"};
+static J *recipes, *products;
+typedef struct {
+    int actor;
+    I now, rev;
+    Str sid, secret, cookie, problem, etag;
+    I expires;
+    J *in, *out, *event;
+    bool changed;
+} Request;
+static int reject(Request *r, Str msg) {
+    r->problem = msg;
+    return 422;
+}
+static Str stamp(time_t t, Str format, bool utc) {
+    struct tm d;
+    if (!(utc ? gmtime_r(&t, &d) : localtime_r(&t, &d)))
+        return "";
+    char *result = buf(100);
+    if (!strftime(result, 100, format, &d))
+        return "";
+    return result;
+}
+static Str date_at(I now, int days) {
+    struct tm tm;
+    time_t t = now / 1000;
+    localtime_r(&t, &tm);
+    tm.tm_hour = 12;
+    tm.tm_mday += days;
+    tm.tm_isdst = -1;
+    return stamp(mktime(&tm), "%Y-%m-%d", false);
+}
+static bool valid_day(Str day) {
+    if (strlen(day) != 10 || day[4] != '-' || day[7] != '-')
+        return false;
+    struct tm tm = {.tm_hour = 12, .tm_isdst = -1};
+    char *end = strptime(day, "%Y-%m-%d", &tm);
+    return end && !*end && eq(stamp(mktime(&tm), "%Y-%m-%d", false), day);
+}
+static bool valid_clock(Str s) {
+    return strlen(s) == 5 && s[2] == ':' && isdigit((Byte)s[0]) && isdigit((Byte)s[1]) &&
+           isdigit((Byte)s[3]) && isdigit((Byte)s[4]) && atoi(s) < 24 && atoi(s + 3) < 60;
+}
+static time_t civil(Str day, Str clock) {
+    if (!valid_day(day) || !valid_clock(clock))
+        return -1;
+    Str format = "%Y-%m-%d %H:%M", s = fmt("%s %s", day, clock);
+    struct tm d = {.tm_isdst = -1};
+    if (!strptime(s, format, &d))
+        return -1;
+    struct tm alternate = d;
+    time_t t = mktime(&d);
+    if (!eq(s, stamp(t, format, false)))
+        return -1;
+    // Some zones change by 30 minutes. Try the other daylight setting
+    // instead of assuming every fold is exactly one hour.
+    alternate.tm_isdst = !d.tm_isdst;
+    time_t other = mktime(&alternate);
+    if (other != t && eq(s, stamp(other, format, false)))
+        return -1;
+    return t;
+}
+static bool slot_key(Str k) {
+    return strlen(k) == 12 && k[10] == '/' && k[11] >= '0' && k[11] <= '2' && valid_day(copy_n(k, 10));
+}
+static bool id_ok(Str id) {
+    return strlen(id) == 32 && strspn(id, "0123456789abcdef") == 32;
+}
+static Str date_error = "Choose a different time. The clocks change that night.";
+static J *event(Request *r, Str kind, Str target, Str title, Str detail) {
+    r->event = OBJ(K("when", N(r->now)), K("rev", N(r->rev)), K("kind", S(kind)), K("target", S(target)),
+                   K("title", S(title)), K("detail", S(detail)), K("read", B(false)));
+    return r->event;
+}
+static void retain(J *a, size_t limit) {
+    while (len(a) > limit)
+        yyjson_mut_arr_remove_first(a);
+}
+static J *outings(I now) {
+    HOT(q, "SELECT data FROM outings WHERE until>=? ORDER BY rowid DESC", TXT(date_at(now, -7)));
+    J *list = arr();
+    while (next(q))
+        push(list, cj(q, 0));
+    return list;
+}
+static J *places(void) {
+    QUERY(q, "SELECT rev,data FROM places ORDER BY rev DESC");
+    J *a = arr();
+    I rev = 0;
+    while (next(q)) {
+        if (!rev)
+            rev = ci(q, 0);
+        if (sqlite3_column_type(q, 1) != SQLITE_NULL)
+            push(a, cj(q, 1));
+    }
+    return OBJ(K("items", a), K("rev", N(rev)));
+}
+static J *snapshot(Request *r) {
+    I rev = 0;
+    J *h = load_house(&rev);
+    if (!h)
+        return NULL;
+    put(h, "revision", N(rev));
+    put(h, "actor", N(r->actor));
+    put(h, "outings", outings(r->now));
+    {
+        HOT(q, "SELECT COALESCE(MAX(rev),0) FROM places");
+        if (next(q))
+            put(h, "placeRevision", N(ci(q, 0)));
+    }
+    J *notes = obj();
+    {
+        HOT(q, "SELECT dish,max(rev) FROM recipe_notes GROUP BY dish");
+        while (next(q))
+            put(notes, cs(q, 0), N(ci(q, 1)));
+    }
+    put(h, "notes", notes);
+    J *updates = arr();
+    int seen = 0;
+    HOT(q, "SELECT info,seen FROM updates WHERE recipient=? ORDER BY rev DESC", INT(r->actor));
+    while (next(q)) {
+        J *u = cj(q, 0);
+        bool read = ci(q, 1) != 0;
+        seen += read;
+        put(u, "read", B(read));
+        push(updates, u);
+    }
+    put(h, "updates", updates);
+    put(h, "seen", N(seen));
+    return h;
+}
+static bool card_id(Str id) {
+    return prefix(id, "card-") && id_ok(id + 5);
+}
+static J *recipe_by_id(Str id) {
+    if (!card_id(id))
+        return get(recipes, id);
+    I rev;
+    return get(get(load_house(&rev), "book"), id);
+}
+static Str dish_key(Str id) {
+    if (card_id(id))
+        return id;
+    if (prefix(id, "menemen-"))
+        return "menemen-5";
+    if (prefix(id, "chili-") || prefix(id, "beans-"))
+        return "chili-eggs-800";
+    return IS(id, "pork", "tantuni") ? id : "scramble-5";
+}
+static int read_notes(Request *r, Str id, Str before) {
+    if (!recipe_by_id(id))
+        return 400;
+    char *end = NULL;
+    errno = 0;
+    I high = *before ? strtoll(before, &end, 10) : LLONG_MAX;
+    if (high <= 0 || errno || (end && *end))
+        return 400;
+    QUERY(q,
+          "SELECT rev,variant,author,at,body FROM recipe_notes WHERE dish=? AND rev<? ORDER BY rev DESC "
+          "LIMIT 31",
+          TXT(dish_key(id)), INT(high));
+    r->out = arr();
+    while (next(q))
+        push(r->out, OBJ(K("rev", N(ci(q, 0))), K("id", S(cs(q, 1))), K("by", N(ci(q, 2))),
+                         K("at", N(ci(q, 3))), K("text", S(cs(q, 4)))));
+    return 200;
+}
+static int write_note(Request *r) {
+    Str id = str(r->in, "id"), text = trim(str(r->in, "message"));
+    J *recipe = recipe_by_id(id);
+    if (!recipe || !text_ok(text, 500))
+        return 400;
+    Str dish = dish_key(id);
+    put(event(r, "recipeReply", fmt("recipe:%s", dish),
+              fmt("%s commented on %s", people[r->actor], str(recipe, "name")), text),
+        "variant", S(id));
+    RUN("INSERT INTO recipe_notes VALUES (?,?,?,?,?,?)", INT(r->rev), TXT(dish), TXT(id), INT(r->actor),
+        INT(r->now), TXT(text));
+    return 200;
+}

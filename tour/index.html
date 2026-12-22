@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pe masă · A private home planner for two</title>
+<meta name="description" content="See how two people can agree on dinner, share the shopping and cook from the same recipe.">
+<meta name="theme-color" content="#fff9e9">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="assets/buttercup-192.png">
+<link rel="stylesheet" href="style.css">
+<script defer src="tour.js"></script>
+</head>
+<body>
+<header>
+  <a class="wordmark" href="./"><img src="assets/sunflowers.webp" width="48" height="55" alt="">pe masă</a>
+  <nav aria-label="Project">
+    <a class="source" href="https://github.com/tzekid/pe-masa">GitHub<span> ↗</span></a>
+    <a class="host" href="https://github.com/tzekid/pe-masa/blob/master/docs/setup.md">Set up<span> your own</span></a>
+  </nav>
+</header>
+<main>
+  <div class="tour" id="tour">
+    <section class="copy">
+      <p class="eyebrow">A private home planner for two</p>
+      <div aria-live="polite" aria-atomic="true">
+        <h1 id="title">Dinner at seven?</h1>
+        <p id="detail">Luca asks Mara to cook menemen. She can say yes, change the time or suggest a different dish.</p>
+      </div>
+      <div class="move" hidden>
+        <button id="prev" aria-label="Previous screen"><span aria-hidden="true">←</span></button>
+        <button id="next">See the plan <span aria-hidden="true">→</span></button>
+        <span id="position"></span>
+      </div>
+      <a class="finish" href="https://github.com/tzekid/pe-masa/blob/master/docs/setup.md" hidden>Set up your own household ↗</a>
+      <nav id="chapters" aria-label="Explore the app">
+        <a href="screens/change.png">Dinner</a>
+        <a href="screens/groceries.png">Groceries</a>
+        <a href="screens/countertop.png">Cooking</a>
+        <a href="screens/our-recipe.png">Recipes</a>
+        <a href="screens/today-task.png">Tasks</a>
+        <a href="screens/place-note.png">Places</a>
+        <a href="screens/desktop.png">Week</a>
+      </nav>
+    </section>
+    <figure>
+      <a id="zoom" href="screens/change.png" aria-label="Open screenshot at full size">
+        <img id="shot" src="screens/change.png" alt="Mara sees the proposed change from Luca cooking to her cooking.">
+      </a>
+      <figcaption>Sample household · <a id="open" href="screens/change.png">Full size ↗</a></figcaption>
+    </figure>
+  </div>
+</main>
+<footer>
+  <span><i lang="ro">pe masă</i> means “on the table” in Romanian.</span>
+  <a href="https://github.com/tzekid/pe-masa/blob/master/docs/engineering.md">Why C and SQLite? ↗</a>
+</footer>
+</body>
+</html>

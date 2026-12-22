@@ -1,0 +1,198 @@
+// Real page and storage, simulated elapsed time. No phone or external push service is contacted.
+static void no_invite(Phone *p) {
+    CHECK(yyjson_mut_is_true(js(
+        p, "new Promise(resolve=>setTimeout(()=>resolve(!document.querySelector('.alert-invite')),720))")));
+}
+static void foreground(Phone *p, int away, int asked) {
+    js(p, fmt("Object.defineProperty(document,'hidden',{value:true,configurable:true});"
+              "document.dispatchEvent(new Event('visibilitychange'));"
+              "localStorage.setItem('pe-masa.alerts.0.device',JSON.stringify({seen:Date.now()-%d*3600000,"
+              "asked:Date.now()-%d*3600000}));"
+              "delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));",
+              away, asked));
+}
+static void reopen(Phone *p, Str route) {
+    js(p, "window.priorVisit=true");
+    navigate(p, route);
+    wait_ui(p, "!window.priorVisit&&document.querySelector('main')?.innerText.trim().length");
+}
+static void expect_invite(Phone *p) {
+    wait_ui(p, "document.querySelector('#sheet[open] .alert-invite')");
+    wait_ui(p, "document.querySelector('#sheet').scrollWidth<=innerWidth && "
+               "document.querySelector('.alert-actions').getBoundingClientRect().bottom<=innerHeight+1");
+}
+static void later(Phone *p) {
+    click(p, ".alert-actions [data-do=close]");
+    wait_ui(p, "!document.querySelector('dialog[open]')");
+}
+static void reminders(Phone *x, Phone *y) {
+    expect_invite(x);
+    expect_invite(y);
+    see(x, "when Luca suggests dinner");
+    see(y, "when Mara suggests dinner");
+    capture(y, "invite");
+    later(x);
+    click(y, ".modal-head [data-do=close]");
+    reopen(x, "/?again");
+    no_invite(x);
+    foreground(x, 71, 100);
+    no_invite(x);
+    foreground(x, 72, 100);
+    expect_invite(x);
+    later(x);
+    foreground(x, 2, 167);
+    no_invite(x);
+    foreground(x, 2, 168);
+    expect_invite(x);
+    later(x);
+    foreground(x, 73, 74);
+    tab(x, "Lists");
+    no_invite(x);
+    fill(x, "#quickAdd [name=quick]", "Remember the lemons");
+    foreground(x, 72, 100);
+    no_invite(x);
+    CHECK(yyjson_mut_is_true(
+        js(x, "document.querySelector('#quickAdd [name=quick]').value==='Remember the lemons'")));
+    fill(x, "#quickAdd [name=quick]", "");
+    // A deep link must win even if the reminder is due. Neither skip consumes it.
+    reopen(x, "/?direct#open=tasks");
+    see(x, "Tasks");
+    no_invite(x);
+    reopen(x, "/?normal");
+    expect_invite(x);
+    later(x);
+    CHECK(yyjson_mut_is_true(js(x, "!localStorage.getItem('pe-masa.alerts.1.device')")));
+    foreground(x, 80, 90);
+    expect_invite(x);
+    foreground(x, 80, 90);
+    later(x);
+    reopen(x, "/?returned");
+    no_invite(x);
+    foreground(x, 80, 90);
+    tap(x, "profile");
+    tap(x, "settings");
+    click(x, ".modal-head [data-do=close]");
+    reopen(x, "/?manual");
+    no_invite(x);
+    puts("PASS per-profile setup, dismissal, reload, 71/72h away, 167/168h active, early tap and task link");
+}
+
+// Keep the real service worker registration and /api/alerts. Replace only the
+// platform permission dialog and push provider so the test cannot send a push.
+static void permission_flow(Phone *p) {
+    Byte secret[32], pub[65], auth[16];
+    CHECK(ece_webpush_generate_keys(secret, 32, pub, 65, auth, 16) == ECE_OK);
+    js(p, fmt("window.asked=0;window.tests=0;window.allowed='default';"
+              "Object.defineProperty(Notification,'permission',{get:()=>window.allowed});"
+              "Notification.requestPermission=async()=>{asked++;return allowed='granted'};"
+              "const platform={unsubscribe:async()=>window.live=false,toJSON:()=>({"
+              "endpoint:'https://web.push.apple.com/disposable-permission',keys:{auth:'%s',p256dh:'%s'}})};"
+              "PushManager.prototype.getSubscription=async()=>window.live?platform:null;"
+              "PushManager.prototype.subscribe=async()=>{window.live=true;return platform};"
+              "const request=window.fetch;window.fetch=(url,options)=>{"
+              "if(url==='/api/alerts'&&options?.body&&JSON.parse(options.body).action==='test'){"
+              "tests++;return request(url)}return request(url,options)}",
+              b64(auth, 16), b64(pub, 65)));
+    foreground(p, 73, 90);
+    expect_invite(p);
+    CHECK(yyjson_mut_is_true(js(p, "asked===0 && tests===0")));
+    tap(p, "enable-alert");
+    see(p, "Notifications are on");
+    capture(p, "connected");
+    CHECK(yyjson_mut_is_true(js(p, "asked===1 && tests===0 && live")));
+    tap(p, "test-alert");
+    see(p, "Test sent.");
+    CHECK(yyjson_mut_is_true(js(p, "tests===1")));
+    later(p);
+    foreground(p, 169, 170);
+    no_invite(p);
+    // Loss of the browser subscription overrides a stale registered session.
+    js(p, "window.live=false");
+    foreground(p, 73, 90);
+    expect_invite(p);
+    see(p, "Reconnect this device");
+    tap(p, "enable-alert");
+    see(p, "Notifications are on");
+    CHECK(yyjson_mut_is_true(js(p, "live && asked===1 && tests===1")));
+    later(p);
+    tap(p, "profile");
+    tap(p, "settings");
+    tap(p, "disable-alert");
+    see(p, "Connect this device");
+    click(p, ".modal-head [data-do=close]");
+    CHECK(yyjson_mut_is_true(js(p, "!live&&localStorage.getItem('pe-masa.alerts.0')==='no'")));
+    reopen(p, "/?disabled");
+    no_invite(p);
+    puts("PASS opt-in by tap, optional test, connected silence and deliberate turn-off");
+}
+static void apple_views(Phone *p) {
+    call(p, "Page.enable", NULL);
+    size_phone(p, 390);
+    call(p, "Emulation.setUserAgentOverride", OBJ(K("userAgent", S("Mozilla/5.0 (iPhone) Safari/605.1.15"))));
+    reopen(p, "/?safari");
+    expect_invite(p);
+    see(p, "Add to Home Screen");
+    CHECK(yyjson_mut_is_true(js(p, "!document.querySelector('[data-do=enable-alert]')")));
+    capture(p, "install");
+    later(p);
+    // Safari should point to a Home Screen install once if a second session is registered.
+    Str sid = digest(token());
+    CHECK(RUN("INSERT INTO sessions VALUES(?,?,?)", TXT(sid), INT(0), INT(ms() + 60000)) == 1);
+    CHECK(RUN("INSERT INTO devices VALUES('test-only',0,?,'{}',0)", TXT(sid)) == 1);
+    // Clear on arrival so the previous page finishes its pagehide bookkeeping first.
+    J *extra = call(p, "Page.addScriptToEvaluateOnNewDocument",
+                    OBJ(K("source", S("localStorage.removeItem('pe-masa.alerts.0.browser')"))));
+    reopen(p, "/?another");
+    expect_invite(p);
+    see(p, "Already have the sunflower icon?");
+    later(p);
+    call(p, "Page.removeScriptToEvaluateOnNewDocument", OBJ(K("identifier", S(str(extra, "identifier")))));
+    js(p, "localStorage.setItem('pe-masa.alerts.0.browser',JSON.stringify({asked:1,seen:1}))");
+    reopen(p, "/?another-again");
+    no_invite(p);
+    CHECK(RUN("DELETE FROM sessions WHERE digest=?", TXT(sid)) == 1);
+    js(p, "localStorage.setItem('pe-masa.alerts.0.device','broken JSON')");
+    J *setup =
+        call(p, "Page.addScriptToEvaluateOnNewDocument",
+             OBJ(K("source",
+                   S("Object.defineProperty(navigator,'standalone',{value:true});"
+                     "window.off='denied';Object.defineProperty(Notification,'permission',{get:()=>off});"
+                     "Notification.requestPermission=async()=>new Promise(r=>window.resolveConsent=r)"))));
+    size_phone(p, 320);
+    reopen(p, "/?blocked");
+    CHECK(yyjson_mut_is_true(js(p, "navigator.standalone&&Notification.permission==='denied'")));
+    expect_invite(p);
+    see(p, "Allow Notifications");
+    capture(p, "blocked");
+    tap(p, "retry-alerts");
+    see(p, "still off");
+    js(p, "window.off='default'");
+    tap(p, "retry-alerts");
+    see(p, "Turn on notifications");
+    size_phone(p, 820);
+    expect_invite(p);
+    capture(p, "tablet");
+    tap(p, "enable-alert");
+    wait_ui(p, "window.resolveConsent");
+    later(p);
+    tap(p, "profile");
+    tap(p, "settings");
+    see(p, "Checking this device");
+    CHECK(yyjson_mut_is_true(js(p, "!document.querySelector('[data-do=enable-alert]')")));
+    js(p, "window.resolveConsent('default')");
+    see(p, "Turn on notifications");
+    no_invite(p);
+    call(p, "Page.removeScriptToEvaluateOnNewDocument", OBJ(K("identifier", S(str(setup, "identifier")))));
+    J *restricted = call(
+        p, "Page.addScriptToEvaluateOnNewDocument",
+        OBJ(K("source", S("Object.defineProperty(window,'localStorage',{get(){throw Error('disabled')}})"))));
+    reopen(p, "/?restricted");
+    expect_invite(p);
+    later(p);
+    reopen(p, "/?restricted-again");
+    no_invite(p);
+    call(p, "Page.removeScriptToEvaluateOnNewDocument",
+         OBJ(K("identifier", S(str(restricted, "identifier")))));
+    puts("PASS iPhone browser guide, other session, standalone recovery, 320/820px sizes, pending permission "
+         "and restricted storage");
+}

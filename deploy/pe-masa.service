@@ -1,0 +1,17 @@
+[Unit]
+Description=pe masă private household
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/services/pe-masa/current
+Environment=HOME_DATA=%h/services/pe-masa/private
+ExecStart=%h/services/pe-masa/current/pe-masa
+Restart=on-failure
+RestartSec=3s
+UMask=0077
+NoNewPrivileges=true
+LimitCORE=0
+
+[Install]
+WantedBy=default.target

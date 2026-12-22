@@ -1,0 +1,11 @@
+[Unit]
+Description=Private REWE viewer
+BindsTo=pe-rewe.service
+
+[Service]
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+ExecStart=/usr/bin/x11vnc -display :113 -auth %t/pe-rewe/Xauthority -inetd -nopw -quiet -nosel -noxdamage -repeat -noremote
+NoNewPrivileges=true
+LimitCORE=0

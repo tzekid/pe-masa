@@ -1,0 +1,75 @@
+c1 /api/state n=2000 bytes=1706 median=256.3 p95=904.1 mean=346.6 cpu=115.0 us
+c1 / n=1200 bytes=3400 median=198.1 p95=657.0 mean=270.6 cpu=108.3 us
+c1 /home.js n=500 bytes=260189 median=281.2 p95=1369.8 mean=421.6 cpu=120.0 us
+c1 /api/change n=120 bytes=1752 median=4865.1 p95=8435.6 mean=5322.8 cpu=1916.7 us
+c1 Rss: 17200
+c1 Pss: 7539
+c1 Private_Dirty: 2880
+go1 /api/state n=2000 bytes=1692 median=501.7 p95=1070.1 mean=595.3 cpu=490.0 us
+go1 / n=1200 bytes=3268 median=522.7 p95=1170.9 mean=616.3 cpu=500.0 us
+go1 /home.js n=500 bytes=239802 median=413.2 p95=1060.8 mean=501.6 cpu=360.0 us
+go1 /api/change n=120 bytes=1738 median=4469.4 p95=7370.2 mean=5419.6 cpu=2583.3 us
+go1 Rss: 26804
+go1 Pss: 23248
+go1 Private_Dirty: 12288
+go2 /api/state n=2000 bytes=1692 median=479.1 p95=977.7 mean=548.8 cpu=465.0 us
+go2 / n=1200 bytes=3268 median=496.6 p95=1007.4 mean=569.4 cpu=491.7 us
+go2 /home.js n=500 bytes=239802 median=386.2 p95=1213.5 mean=491.5 cpu=380.0 us
+go2 /api/change n=120 bytes=1738 median=4668.1 p95=8233.5 mean=5149.2 cpu=2416.7 us
+go2 Rss: 26872
+go2 Pss: 23314
+go2 Private_Dirty: 12312
+c2 /api/state n=2000 bytes=1706 median=230.7 p95=762.0 mean=309.6 cpu=110.0 us
+c2 / n=1200 bytes=3400 median=192.9 p95=547.8 mean=241.7 cpu=91.7 us
+c2 /home.js n=500 bytes=260189 median=232.0 p95=955.6 mean=334.3 cpu=120.0 us
+c2 /api/change n=120 bytes=1752 median=3003.8 p95=5524.0 mean=3215.7 cpu=916.7 us
+c2 Rss: 17088
+c2 Pss: 7484
+c2 Private_Dirty: 2884
+go3 /api/state n=2000 bytes=1692 median=584.1 p95=1430.7 mean=699.4 cpu=485.0 us
+go3 / n=1200 bytes=3268 median=566.3 p95=1304.1 mean=671.9 cpu=516.7 us
+go3 /home.js n=500 bytes=239802 median=360.4 p95=819.8 mean=429.6 cpu=360.0 us
+go3 /api/change n=120 bytes=1738 median=2039.9 p95=3502.8 mean=2220.9 cpu=1166.7 us
+go3 Rss: 28304
+go3 Pss: 24839
+go3 Private_Dirty: 14028
+c3 /api/state n=2000 bytes=1706 median=196.3 p95=579.1 mean=258.1 cpu=100.0 us
+c3 / n=1200 bytes=3400 median=230.2 p95=829.4 mean=329.3 cpu=116.7 us
+c3 /home.js n=500 bytes=260189 median=289.6 p95=1301.6 mean=428.9 cpu=100.0 us
+c3 /api/change n=120 bytes=1752 median=5490.7 p95=10728.4 mean=5821.2 cpu=1333.3 us
+c3 Rss: 17380
+c3 Pss: 7707
+c3 Private_Dirty: 3080
+c4 /api/state n=2000 bytes=1706 median=227.6 p95=734.0 mean=311.6 cpu=105.0 us
+c4 / n=1200 bytes=3400 median=179.1 p95=487.0 mean=223.0 cpu=91.7 us
+c4 /home.js n=500 bytes=260189 median=250.6 p95=863.4 mean=323.8 cpu=140.0 us
+c4 /api/change n=120 bytes=1752 median=2299.3 p95=3997.5 mean=2445.3 cpu=833.3 us
+c4 Rss: 17356
+c4 Pss: 7723
+c4 Private_Dirty: 3084
+go4 /api/state n=2000 bytes=1692 median=569.0 p95=1350.5 mean=683.0 cpu=510.0 us
+go4 / n=1200 bytes=3268 median=601.6 p95=1514.6 mean=759.9 cpu=516.7 us
+go4 /home.js n=500 bytes=239802 median=418.1 p95=1090.9 mean=510.8 cpu=360.0 us
+go4 /api/change n=120 bytes=1738 median=5409.5 p95=10709.7 mean=5916.4 cpu=1750.0 us
+go4 Rss: 26496
+go4 Pss: 22978
+go4 Private_Dirty: 12108
+c5 /api/state n=2000 bytes=1706 median=266.8 p95=817.0 mean=352.6 cpu=115.0 us
+c5 / n=1200 bytes=3400 median=310.5 p95=1102.2 mean=412.2 cpu=125.0 us
+c5 /home.js n=500 bytes=260189 median=315.3 p95=1848.0 mean=521.5 cpu=120.0 us
+c5 /api/change n=120 bytes=1752 median=6741.8 p95=12703.1 mean=7459.9 cpu=1083.3 us
+c5 Rss: 17204
+c5 Pss: 7515
+c5 Private_Dirty: 2880
+go5 /api/state n=2000 bytes=1692 median=645.1 p95=1835.1 mean=807.0 cpu=505.0 us
+go5 / n=1200 bytes=3268 median=543.9 p95=1262.2 mean=650.6 cpu=500.0 us
+go5 /home.js n=500 bytes=239802 median=436.4 p95=1164.5 mean=528.3 cpu=360.0 us
+go5 /api/change n=120 bytes=1738 median=3431.5 p95=5198.4 mean=3470.9 cpu=1500.0 us
+go5 Rss: 27160
+go5 Pss: 23613
+go5 Private_Dirty: 12608
+# File sizes in bytes at comparison time (stat -Lc '%s')
+# Go executable 12617088
+# C candidate 2442424
+# libfido2.so.1 239632
+# libcbor.so.0.14 71872
