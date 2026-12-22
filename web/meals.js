@@ -197,12 +197,13 @@ function viewDay(date){
   go('Week',useTrip?tripTarget(next.o):key,date);
 }
 function dueTasks(date){
+  const order=t=>t.who===home.actor?0:t.who===2?1:2;
   const due=home.tasks.filter(t=>!t.done&&t.due&&(t.due===date||date===first&&t.due<first))
-    .sort((a,b)=>a.due.localeCompare(b.due));
+    .sort((a,b)=>a.due.localeCompare(b.due)||order(a)-order(b));
   if(!due.length)return '';
-  const row=t=>btn('update',icon('lists',19)+'<span><b>'+esc(t.text)+'</b><small>'+
+  const row=t=>'<div class="due-item">'+btn('task-tick','<span></span>','tick',home.tasks.indexOf(t),'role="checkbox" aria-checked="false" aria-label="Complete '+esc(t.text)+'"')+btn('update','<span><b>'+esc(t.text)+'</b><small>'+
     (t.due<first?'Overdue · ':t.due===first?'Due today · ':'Due · ')+esc(taskName(t.who))+'</small></span>'+icon('right',16),
-    'agenda-row due-row'+(t.due<first?' late':''),t.id?'task:'+t.id:'tasks');
+    'agenda-row due-row'+(t.due<first?' late':''),t.id?'task:'+t.id:'tasks')+'</div>';
   const more=due.length>2?btn('update','All '+due.length+' tasks due'+icon('right',16),'plain wide','tasks'):'';
   return '<div class="due-tasks">'+due.slice(0,2).map(row).join('')+more+'</div>';
 }

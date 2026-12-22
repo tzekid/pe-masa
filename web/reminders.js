@@ -85,15 +85,18 @@ function notificationPreview(){
   return '<div class="alert-example"><div><img src="/icon-192.png" width="46" height="46" alt="">'+
     '<div><b>pe masă</b><span>Example</span><p>A new note on a recipe.</p></div></div></div>';
 }
+function installPreview(){
+  return '<div class="install-preview"><img src="/icon-180.png" width="62" height="62" alt=""><div><b>pe masă</b><small>Open your plans in one tap on your '+(isPad?'iPad':'iPhone')+'.</small></div></div>';
+}
 function invitationSheet(){
   const name=esc(people[partner()]);
   let title='Want a heads-up?', body='', action='', later='Not now';
   if(needsInstall){
-    title='Alerts on your '+(isPad?'iPad':'iPhone');
+    title='Add to Home Screen';
     body=pushState?.elsewhere?
       '<p>Already have the sunflower icon? Open it on your Home Screen to manage notifications from '+name+'.</p>'+
         '<details><summary>How to add the icon</summary>'+installGuide()+'</details>':
-      '<p>To hear from '+name+' on your Lock Screen, open pe masă from your Home Screen.</p>'+installGuide();
+      installGuide();
     later='Got it';
   }else if(pushState?.enabled){
     title='Notifications are on';
@@ -106,14 +109,15 @@ function invitationSheet(){
     action=btn('retry-alerts','Check again','primary wide');
   }else if(pushState){
     const reconnect=selectedAlerts();
-    if(reconnect)title='Reconnect notifications?';
+    const permitted=Notification.permission==='granted';
+    if(reconnect||permitted)title='Connect notifications?';
     body='<p>Get notified when '+name+' suggests dinner, leaves a recipe note or updates a shared task.</p>';
-    action=btn('enable-alert',icon('bell')+(reconnect?'Reconnect this device':'Turn on notifications'),'primary wide');
+    action=btn('enable-alert',icon('bell')+(reconnect?'Reconnect this device':permitted?'Connect this device':'Turn on notifications'),'primary wide');
   }else{
     title='Check notifications';
     action=btn('retry-alerts','Try again','primary wide');
   }
-  return dialogBody(title,'<div class="alert-invite">'+notificationPreview()+body+
+  return dialogBody(title,'<div class="alert-invite">'+(needsInstall?installPreview():notificationPreview())+body+
     '<p role="status" id="push-message">'+esc(alertError)+'</p></div>',
     '<div class="foot alert-actions">'+action+btn('close',later,action?'plain wide':'primary wide')+'</div>');
 }

@@ -5,11 +5,14 @@ for(const id of [0,1])try{
   sessionStorage.removeItem('pe-masa.drafts.'+id);
   sessionStorage.removeItem('pe-masa.cart.'+id);
   localStorage.removeItem('pe-masa.kitchen.'+id);
+  localStorage.removeItem('pe-masa.cart.'+id);
 }catch{}
 const button=document.getElementById('unlock');
 const hint=document.getElementById('hint');
 const greeting=document.getElementById('greeting');
 const code=location.pathname==='/join' ? location.hash.slice(1) : '';
+if(!code&&(navigator.standalone||matchMedia('(display-mode: standalone)').matches))
+  hint.textContent='Use the passkey you set up in Safari.';
 if(location.pathname==='/')navigator.serviceWorker?.addEventListener('message',e=>{
   if(e.data?.open)history.replaceState(null,'','/#open='+encodeURIComponent(e.data.open));
 });

@@ -66,6 +66,9 @@ button.plain,a.plain,.back,.product{color:var(--berry)}
 .square{width:44px;min-width:44px;border-radius:50%}
 .thumb{width:48px;height:48px;flex:none;border-radius:13px;object-fit:cover}
 .gingham{height:calc(11px + env(safe-area-inset-top));background-color:#fffaf0;background-image:repeating-linear-gradient(90deg,#d86a865e 0 11px,transparent 11px 22px),repeating-linear-gradient(#ed92a16b 0 11px,transparent 11px 22px);background-position:bottom}
+@media(display-mode:standalone){
+  body.keyboard-open:before{content:"";position:fixed;inset:auto 0;top:calc(var(--view-top,0px) - 72px);height:calc(72px + env(safe-area-inset-top));background:#fff8df;pointer-events:none;z-index:5}
+}
 header,main{max-width:540px;margin:auto;padding-inline:var(--margin)}
 header{min-height:74px}
 .wordmark{font-size:1.78rem;gap:4px;line-height:1;padding-top:3px}
@@ -620,6 +623,7 @@ body{background:linear-gradient(180deg,#fff8df18,#fff8dfb0 640px),repeating-line
 
 /* Cooking shares the same recipe variations and exact timings as the cookbook. */
 #kitchenBar{position:sticky;z-index:2;top:env(safe-area-inset-top);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0 auto 10px;padding-inline:8px;font-variant-numeric:tabular-nums}
+#kitchenBar:has(.resume-pill){position:static}
 .timer-pill{padding:9px 16px;color:white;background:var(--deep);border-radius:24px;box-shadow:var(--shadow);font-size:.92rem}
 .timer-pill b{color:var(--gold)}
 .resume-pill,.note-clocks{display:flex;align-items:center;justify-content:center;flex-wrap:wrap}
@@ -704,22 +708,39 @@ body{background:linear-gradient(180deg,#fff8df18,#fff8dfb0 640px),repeating-line
 .list-title .illustration{width:89px;margin-block:-5px}
 .due-tasks{margin-block:0 12px;border-radius:18px;background:var(--paper);padding:0 13px;border:1px solid var(--line)}
 .agenda .due-tasks{border:none;margin:0;padding:0}
-.due-row{font-size:.98rem;min-height:48px}
+.due-item{display:flex;align-items:center;gap:2px}
+.due-item+.due-item{border-top:1px solid var(--line)}
+.due-item .tick{width:44px;margin-left:-8px;flex:none}
+.due-row{font-size:.98rem;min-width:0;min-height:48px}
 .due-row>svg{color:var(--berry)}
 .due-row.late small{color:var(--deep);font-weight:740}
 .task-options{display:grid;gap:8px;margin-top:8px}
 .task-options .choices{border-radius:15px;background:var(--oat);padding:3px;gap:2px}
 .task-options .chip{flex:1;min-width:0;padding:6px 3px;border:0;background:transparent;color:var(--muted);font-size:.935rem;overflow-wrap:anywhere;min-height:44px}
 .task-options .chip[aria-pressed=true]{color:var(--deep);background:white;box-shadow:0 1px 5px #42141612;border-radius:13px}
-#quickAdd[data-kind=tasks]:not(.choosing):not(:focus-within):not(:has(input:not(:placeholder-shown))) .task-options{display:none}
+.task-filter{position:relative;max-width:44%;flex:none}
+.task-filter select{appearance:none;display:block;width:100%;min-height:44px;max-width:190px;background:var(--petal);color:var(--deep);border:0;border-radius:16px;font:inherit;font-weight:720;padding:8px 32px 8px 13px;text-overflow:ellipsis}
+.task-filter svg{position:absolute;right:11px;top:calc(50% - 7px);pointer-events:none;color:var(--deep)}
+.list-title:has(.task-filter){gap:10px}
+.list-title:has(.task-filter) h1{font-size:clamp(1.45rem,6.6vw,2.1rem)}
+.tasks .empty-list{padding-block:12px}
+.tasks .list-group{margin-top:22px}
+.tasks .list-group h2{display:flex;align-items:center;gap:8px}
+.tasks .list-group:has(.late) h2{color:var(--deep)}
+.tasks .assignee{max-width:38%;white-space:normal;overflow-wrap:anywhere}
+.tasks .assignee .avatar{flex:none}
+#quickAdd[data-kind=tasks]{scroll-margin-block:14px}
+body.keyboard-open:has(#quickAdd[data-kind=tasks]:focus-within) .lists>.switcher{display:none}
+body.keyboard-open:has(#quickAdd[data-kind=tasks]:focus-within) .list-title{margin:0 0 8px;min-height:44px}
+body.keyboard-open:has(#quickAdd[data-kind=tasks]:focus-within) .list-title h1{font-size:1.28rem}
+body.keyboard-open:has(#quickAdd:focus-within) #status:not(:empty){bottom:auto;top:calc(var(--view-top,0px) + env(safe-area-inset-top) + 6px);font-size:.9rem;padding-block:10px;pointer-events:none}
+body.keyboard-open:has(#quickAdd:focus-within) #status button{pointer-events:auto}
 @media(min-width:740px){.task-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .quick-add{display:flex;align-items:center;border-radius:19px;background:white;border:1px solid #e8cabe;padding:4px;gap:4px}
 .quick-add:focus-within{border-color:var(--berry);box-shadow:0 0 0 2px var(--petal)}
 .quick-add [name=quick]{flex:1;min-width:0;resize:none;padding:9px 8px;line-height:1.35;min-height:44px;background:none;border:none;outline:0}
 .quick-add button{min-width:44px;min-height:44px;padding:8px;gap:0;border-radius:15px}
 .quick-add button:disabled{background:var(--petal);color:var(--berry);border-color:transparent;opacity:1;box-shadow:none}
-.owner-filters{display:flex;gap:6px;margin-block:15px}
-.owner-filters .chip{flex:1}
 .list-group h2{color:var(--berry);font-weight:760;font-size:1.01rem}
 .list-group .list-row:last-child{border:0}
 .list-row .details{min-height:52px}
@@ -737,7 +758,6 @@ body{background:linear-gradient(180deg,#fff8df18,#fff8dfb0 640px),repeating-line
 @media(max-width:370px){
  .quick-add [name=quick]::placeholder{font-size:.9rem}
  .list-row .details strong{max-width:32%;text-align:right}
- .owner-filters .chip{font-size:.87rem}
 }
 
 /* Account and activity */
@@ -758,6 +778,9 @@ body{background:linear-gradient(180deg,#fff8df18,#fff8dfb0 640px),repeating-line
 .install-guide{margin:6px 0 17px;padding-left:22px}
 .install-guide li{padding-block:5px}
 .install-guide svg{display:inline;vertical-align:-2px;color:var(--berry)}
+.install-preview{display:flex;gap:14px;align-items:center;margin:10px 0 16px}
+.install-preview img{border-radius:15px;box-shadow:var(--shadow)}
+.install-preview b{font:400 1.3rem Shrikhand,Georgia,serif;color:var(--berry)}
 .install-guide li::marker{font-weight:780;color:var(--berry)}
 .setup-note .illustration{width:30%}
 #profile{min-height:44px}
@@ -833,8 +856,6 @@ dialog:has(.card-duration) textarea{resize:vertical}
 .cards .line .secondary{padding-inline:10px}
 .task-date{margin-bottom:16px}
 .task-date input{width:min(60%,180px);color:var(--deep);font-size:1rem}
-.owner-filters{gap:4px}
-.owner-filters .chip{flex:1 1 auto;padding-inline:6px;min-width:0;font-size:.88rem}
 .list-row[data-task]{position:relative}
 .task-dot{background:var(--berry);border-radius:100%;width:7px;height:7px;position:absolute;top:7px;right:0}
 .list-row.highlight-task{border-radius:15px;margin-inline:-9px;padding-inline:9px;background:var(--honey)}
@@ -847,9 +868,8 @@ dialog:has(.card-duration) textarea{resize:vertical}
  .cards article:first-child h2{margin-right:0}
  .cards article:first-child .line .secondary{font-size:.86rem}
  .cards article:first-child .line .secondary{min-height:44px}
- .owner-filters .chip{padding-inline:4px;font-size:.81rem}
 }
-@media(max-width:350px){.cook-tabs button,.cook-tabs .recipe-notes{font-size:.85rem}.cards .line .secondary svg{display:none}.owner-filters{display:grid;grid-template-columns:repeat(2,1fr)}}
+@media(max-width:350px){.cook-tabs button,.cook-tabs .recipe-notes{font-size:.85rem}.cards .line .secondary svg{display:none}.task-options .chip{font-size:.86rem}}
 .sheet-alert{display:flex;align-items:center;gap:6px;min-height:44px;background:var(--honey);padding-inline:10px 0;border-radius:16px;margin:0 0 7px;font-size:.88rem;color:var(--deep)}
 .sheet-alert .live-update,.sheet-alert>span{min-width:0;flex:1}
 .sheet-alert span{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

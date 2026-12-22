@@ -20,7 +20,7 @@ function profileSheet() {
   const action=(id,key,name,description,mark='')=>btn(id,icon(key)+`<span><b>${name}</b><small ${mark}>${description}</small></span>`+icon('right',17),'setting-link');
   return dialogBody(people[home.actor],
     `<div class="household"><div>${avatar(home.actor)}${avatar(partner())}</div><span>Shared with <b>${people[partner()]}</b><small>Unsent replies stay on this device.</small></span></div>
-    ${action('settings','bell','Notifications',note)}
+    ${needsInstall?action('settings','share','Add to Home Screen','Install pe masă and set up alerts'):action('settings','bell','Notifications',note)}
     ${action('calendar-open','calendar','Apple Calendar','Manage your private subscription','id="subscription-state"')}
     ${!installed?'<details class="install"><summary>Add pe masă to your Home Screen</summary>'+installGuide()+'</details>':''}
     ${btn('logout','Sign out','plain wide sign-out')}`);
@@ -40,7 +40,8 @@ function plannerSheet() {
     btn('ask',icon('chat')+'Ask '+people[partner()]+' to choose','secondary wide',key)+
     btn('apart','Eating separately','plain wide',key);
   const open = occupied ? btn('open','View '+currentTitle,id?'secondary wide':'primary wide',key) : '';
-  const outing=id?'':btn('o-for-day',art('map-art')+'<span>Plan an outing</span>'+icon('right',17),'spot-choice outing-start',date);
+  const outing=id?'':btn('o-for-day',art('map-art')+'<span>Plan an outing</span>'+icon('right',17),'spot-choice outing-start',date)+
+    btn('add-for-day',icon('lists',20)+'Add a task','secondary wide',date);
   return dialogBody(id?esc(id==='custom'?modal.selection.name||'Other meal':recipes[id].name):'Make a plan',dayPick+
     (id?'':kicker(dayName(date)===stamp(date)?stamp(date):dayName(date)+' · '+stamp(date)))+outing+pick+
     (occupied && !id ? open : actions+open));
@@ -50,7 +51,8 @@ function dishes() {
     img(id)+`<span><b>${esc(recipes[id].name)}</b><small>${portion(id)} · ${recipes[id].minutes} min</small></span>`+icon('right',17),'pick',id)).join('')}${btn('dish',icon('edit')+'Other meal','plain wide','custom')}</div>`;
 }
 function controls(v) {
-  if(v.group==='saved')return empty('Add the ingredients to Groceries from the recipe.');
+  if(v.group==='saved')return empty(Object.keys(recipes[v.id]?.needs||{}).length?
+    'Matched ingredients go to Groceries when you agree.':'Add ingredients to Groceries from the recipe.');
   if (v.group==='tantuni') return empty('4 beef wraps · 400 g steak, sumac onions and tomatoes');
   if (v.group==='pork') return empty('4 pork neck steaks · 700 g in total');
   if (v.group==='chili') {
@@ -126,7 +128,9 @@ function manualSheet() {
   const {kind,index,who,text} = modal;
   const task = kind==='tasks';
   const title = (index===null?'Add':'Edit')+(task?' task':' item');
-  const owners = task ? group('owner','Who?',[...people,'Either'].map((n,i)=>[i,n]),who)+`<label class="line task-date">Due date<input type="date" name="due" value="${esc(modal.due||'')}"></label>` : '';
+  const owners=task?group('owner','Assign to',[home.actor,partner(),2].map(w=>[w,w===home.actor?'Me':taskName(w)]),who)+
+    group('edit-due','Due date',[[today(),'Today'],[shift(today(),1),'Tomorrow'],['','No date']],modal.due)+
+    `<label class="line task-date">Choose date<input type="date" name="due" value="${esc(modal.due||'')}"></label>`:'';
   return dialogBody(title,
     `<label class="field"><span class="label">${task?'Task':'Item and amount'}</span>
     <input type="text" required maxlength="120" name="entry" autocomplete="off" placeholder="${task?'Water the plants':'Dog food, 2 cans'}" value="${esc(text)}"></label>`

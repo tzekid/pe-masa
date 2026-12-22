@@ -4,9 +4,14 @@ const cartKey='pe-masa.cart.'+home.actor;
 let purchases=[],sending=null,retryBuy,retries=0,synced=0;
 const changedItems=new Set();
 try{
-  const saved=JSON.parse(sessionStorage.getItem(cartKey));
-  if(saved?.resume===resumeID&&saved.day===first&&Array.isArray(saved.items))purchases=saved.items;
-  else sessionStorage.removeItem(cartKey);
+  let saved=JSON.parse(sessionStorage.getItem(cartKey));
+  if(installed)try{
+    const disk=JSON.parse(localStorage.getItem(cartKey));
+    if(disk?.at>(saved?.at||0))saved=disk;
+  }catch{}
+  if(saved?.resume===resumeID&&Array.isArray(saved.items)&&
+    (saved.at?saved.at>Date.now()-12*3600000:saved.day===first))purchases=saved.items;
+  else if(saved)saveCart();
 }catch{}
 const inCart=key=>purchases.some(p=>p.key===key);
 const extraKey=(item,i)=>'extra:'+(item.id||i);
@@ -16,10 +21,10 @@ function pendingPurchases(){
     ${icon('clock',18)}<span>${esc(p.label)}</span>${btn('cancel-buy','Undo','plain',p.key,p===sending||p.saved?'disabled':'')}</li>`).join(''));
 }
 function saveCart(){
-  try{
-    if(purchases.length)sessionStorage.setItem(cartKey,JSON.stringify({resume:resumeID,day:first,items:purchases}));
-    else sessionStorage.removeItem(cartKey);
-  }catch{}
+  const saved=purchases.length?JSON.stringify({resume:resumeID,at:Date.now(),items:purchases}):'';
+  for(const name of installed?['sessionStorage','localStorage']:['sessionStorage']){
+    try{if(saved)window[name].setItem(cartKey,saved);else window[name].removeItem(cartKey)}catch{}
+  }
 }
 function redrawCart(){
   if(screenTab!=='Lists'||listTab!=='Groceries'||sheet.open)return;

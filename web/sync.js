@@ -118,7 +118,9 @@ function wake(){
 async function refresh(){
   if(document.hidden)return;
   if(!sheet.open&&today()!==first){
-    first=today();adding.due='';days=Array.from({length:7},(_,i)=>shift(first,i));go('Today');
+    first=today();days=Array.from({length:7},(_,i)=>shift(first,i));
+    if(screenTab==='Today'||screenTab==='Week')go('Today');
+    else if(screenTab==='Lists')refreshLists();
   }
   const current=deferred||home;
   if(working)return;
@@ -153,6 +155,10 @@ function canMerge(change,old,fresh){
   if(change.action?.startsWith('outing.'))return false;
   if(change.action?.startsWith('place.'))return false;
   if(['reply','recipe.reply','add-task','add-groceries'].includes(change.action))return true;
+  if(change.kind==='tasks'&&change.action==='tick'&&change.id){
+    const item=fresh.tasks.find(t=>t.id===change.id);
+    return !!item&&item.done===change.expected&&same(item,old.tasks[change.index]);
+  }
   if(change.key)return same(old.meals[change.key],fresh.meals[change.key])&&same(old.book,fresh.book);
   if(change.action?.startsWith('card.'))return same(old.book,fresh.book)&&same(old.meals,fresh.meals);
   if(change.kind)return same(old[change.kind],fresh[change.kind]);
@@ -167,7 +173,10 @@ async function commit(change,after=()=>render()){
   try {
     let source=home;
     for(let attempt=0;attempt<2;attempt++){
-      const response=await postJSON(change.draft&&change.photo?'/api/drafts':'/api/change',{...change,revision:source.revision,actor:home.actor});
+      const request={...change,revision:source.revision,actor:home.actor};
+      if(attempt&&change.kind==='tasks'&&change.action==='tick'&&change.id)
+        request.index=source.tasks.findIndex(t=>t.id===change.id);
+      const response=await postJSON(change.draft&&change.photo?'/api/drafts':'/api/change',request);
       if(response.status===401){location.replace('/');return}
       if(response.status===422){
         const {message}=await response.json();
@@ -229,7 +238,7 @@ async function logout(){
   try{
     const r=await postJSON('/auth/logout',{});
     if(!r.ok)throw Error();
-    try {sessionStorage.removeItem(storageKey);sessionStorage.removeItem(kitchenKey);sessionStorage.removeItem(cartKey);localStorage.removeItem(kitchenKey)}catch{}
+    try {sessionStorage.removeItem(storageKey);sessionStorage.removeItem(kitchenKey);sessionStorage.removeItem(cartKey);localStorage.removeItem(kitchenKey);localStorage.removeItem(cartKey)}catch{}
     navigator.clearAppBadge?.().catch(()=>{});
     location.replace('/');
   }catch{notify('Couldn’t sign out. Reconnect and try again.')}
@@ -242,4 +251,5 @@ window.addEventListener('pageshow',e=>{
   if(!e.persisted)return;
   // Revalidate the session and catch up without destroying a warm shopping trip.
   failures=1;enterAlerts();syncKitchen();wake();
+  if(screenTab==='Recipes'||draftEntries.some(waitingDraft))fetchDrafts();
 });

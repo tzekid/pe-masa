@@ -35,18 +35,28 @@ function openTask(t){
   }
   focusTask(id);
 }
+function taskViewport(){
+  const view=window.visualViewport, top=view?.offsetTop||0;
+  const start=Math.max(top,$('#kitchenBar').getBoundingClientRect().bottom);
+  const nav=wide.matches?innerHeight:($('nav').getBoundingClientRect().top||innerHeight);
+  const end=Math.min(top+(view?.height||innerHeight),nav);
+  return row=>{
+    const box=row?.getBoundingClientRect();
+    return !!box?.height&&box.top>=start&&box.bottom<=end;
+  };
+}
 function focusTask(id){
   const row=$('[data-task="'+CSS.escape(id)+'"]');
   if(!row)return;
   const details=row.closest('details');if(details)details.open=true;
   row.classList.add('highlight-task');
-  row.scrollIntoView({block:'center'});
+  if(!taskViewport()(row))row.scrollIntoView({block:'center'});
   row.querySelector('.details')?.focus({preventScroll:true});
   seenThrough('task:'+id,home.revision);
 }
 function manualRow(item,i,kind) {
   const {text,done,who,id,due}=item,task=kind==='tasks';
-  const date=task&&due?`<small class="${due<first&&!done?'late':''}">${due<first&&!done?'Overdue · ':''}${esc(planDate(due))}</small>`:'';
+  const date=task&&due&&(done||due<first||due>days[1])?`<small class="${due<first&&!done?'late':''}">${esc(planDate(due))}</small>`:'';
   const label = `<span><b>${esc(text)}</b>${date}</span>${task?'<small class="assignee">'+(who===2?icon('house',15):avatar(who))+esc(taskName(who))+'</small>':''}${icon('right',16)}`;
   const mark=task&&id?`data-task="${esc(id)}"`:'';
   return `<li class="list-row ${done?'done':''}" ${mark}>${tick('tick',i,done,text)}${btn('manual',label,'details',i)}${task&&id&&unread('task:'+id)?'<i class="task-dot" aria-label="New"></i>':''}</li>`;
@@ -55,28 +65,40 @@ function items(title,rows) {
   return rows ? `<section class="list-group"><h2>${title}</h2><ul>${rows}</ul></section>` : '';
 }
 let taskOwner='all';
-const adding={extras:'',tasks:'',who:2,due:''};
+const adding={extras:'',tasks:'',who:home.actor,when:'today',changed:false};
+const listKey='pe-masa.list.'+home.actor;
+function preferredList(){
+  try{return localStorage.getItem(listKey)==='Tasks'?'Tasks':'Groceries'}catch{return 'Groceries'}
+}
+function chooseList(name){
+  try{localStorage.setItem(listKey,name)}catch{}
+  listTab=name;go('Lists');
+}
+function useTaskDefaults(){
+  if(adding.changed||adding.tasks)return;
+  adding.who=home.taskDefaults?.who??home.actor;
+  adding.when=home.taskDefaults?.when||'today';
+}
+const dueChoices=[['today','Today'],['tomorrow','Tomorrow'],['none','No date']];
 function taskOptions(){
+  useTaskDefaults();
   const chip=(action,value,label,selected)=>btn(action,esc(label),'chip',value,'aria-pressed="'+(value===selected)+'"');
   return '<div class="task-options"><div class="choices" role="group" aria-label="Assign to">'+
-    [home.actor,partner(),2].map(w=>chip('assign',w,taskName(w),adding.who)).join('')+
+    [home.actor,partner(),2].map(w=>chip('assign',w,w===home.actor?'Me':taskName(w),adding.who)).join('')+
     '</div><div class="choices" role="group" aria-label="Due date">'+
-    [['','No date'],[first,'Today'],[days[1],'Tomorrow']].map(([d,label])=>chip('deadline',d,label,adding.due)).join('')+'</div></div>';
+    dueChoices.map(([v,label])=>chip('deadline',v,label,adding.when)).join('')+'</div></div>';
 }
-document.addEventListener('focusin',e=>{
-  if(e.target.form?.id==='quickAdd'&&e.target.form.dataset.kind==='tasks')e.target.form.classList.add('choosing');
-});
 function setTaskOption(action,value){
-  if(action==='assign')adding.who=Number(value);else adding.due=value;
+  adding.changed=true;
+  if(action==='assign')adding.who=Number(value);else adding.when=value;
   for(const b of document.querySelectorAll('#quickAdd [data-do="'+action+'"]'))b.setAttribute('aria-pressed',String(b.dataset.value===value));
 }
 const linesOf=text=>text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
 function quickAdd(kind){
-  const task=kind==='tasks',text=adding[kind];
-  const field=task?`<input name="quick" maxlength="120" type="text" enterkeyhint="done" value="${esc(text)}" placeholder="Add a task" aria-label="Add a task" autocomplete="off">`:
-    `<textarea name="quick" rows="1" autocomplete="off" placeholder="Add an item or paste a list" aria-label="Add groceries, one item per line" enterkeyhint="done">${esc(text)}</textarea>`;
-  return `<form id="quickAdd" data-kind="${kind}"><div class="quick-add">${field}
-    <button class="primary" aria-label="${task?'Add task':'Add groceries'}" ${text.trim()?'':'disabled'}>${icon('plus',20)}<span></span></button></div>${task?taskOptions():''}</form>`;
+  const task=kind==='tasks',text=adding[kind],n=linesOf(text).length;
+  return `<form id="quickAdd" data-kind="${kind}"><div class="quick-add">
+    <textarea name="quick" rows="${Math.max(1,Math.min(n,4))}" autocomplete="off" placeholder="${task?'Add a task':'Add an item or paste a list'}" aria-label="${task?'Add a task, one per line':'Add groceries, one item per line'}" enterkeyhint="done">${esc(text)}</textarea>
+    <button class="primary" aria-label="${task?'Add task':'Add groceries'}" ${n?'':'disabled'}>${icon('plus',20)}<span>${n>1?n:''}</span></button></div>${task?taskOptions()+'<span class="sr-only" role="status"></span>':''}</form>`;
 }
 function listInput(field){
   const f=field.form,raw=field.value;
@@ -84,7 +106,7 @@ function listInput(field){
   const n=linesOf(raw).length;
   f.querySelector('button').disabled=!n;
   f.querySelector('button span').textContent=n>1?n:'';
-  if(field.tagName==='TEXTAREA')field.rows=Math.min(Math.max(1,n),4);
+  field.rows=Math.min(Math.max(1,n),4);
 }
 function submitQuick(form){
   const {kind}=form.dataset,task=kind==='tasks';
@@ -93,33 +115,80 @@ function submitQuick(form){
   if(lines.length>60||lines.some(s=>[...s].length>120)||lines.length+home[kind].length>500){
     notify(lines.length+home[kind].length>500?'This list holds up to 500 items.':'Use up to 60 lines with 120 characters each.');return;
   }
-  const who=adding.who, due=adding.due,raw=adding[kind];
-  const change=task?{action:'add-task',kind,entry:{who,due,text:lines[0],done:false}}:{action:'add-groceries',kind,message:lines.join('\n')};
+  const {who,when}=adding,raw=adding[kind];
+  const change=task?{action:'add-task',kind,entry:{who,when,text:lines.join('\n')}}:{action:'add-groceries',kind,message:lines.join('\n')};
   commit(change,()=>{
     if(adding[kind]===raw){adding[kind]='';form.elements.quick.value='';listInput(form.elements.quick)}
-    if(task&&!adding.tasks){
-      if(due&&due===adding.due)setTaskOption('deadline','');
-      if(!form.contains(document.activeElement))form.classList.remove('choosing');
-    }
-    if(task&&taskOwner!=='all'&&Number(taskOwner)!==who)taskOwner='all';
-    // Keep the real control mounted, including focus and any next item already typed.
+    if(task&&who===adding.who&&when===adding.when)adding.changed=false;
     const host=$('.lists');
     if(!host||!form.isConnected)return render();
-    const content=document.createElement('template');content.innerHTML=listsView();
-    const next=content.content.firstElementChild;
-    host.className=next.className;
-    host.querySelector('.list-results').replaceWith(next.querySelector('.list-results'));
-    host.querySelector('.list-title').replaceWith(next.querySelector('.list-title'));
+    refreshLists();
     if(!task&&lines.length>1)notify('Added '+lines.length+' items');
-    if(task)notify(who===2?'Added for either of you':'Assigned to '+display(who));
-    paintDots();
+    if(task){
+      const what=lines.length===1?'Task':lines.length+' tasks';
+      const msg=what+' for '+(who===2?'either of you':who===home.actor?'you':taskName(who))+(when==='none'?'':' · '+dueChoices.find(c=>c[0]===when)[1]);
+      const id=home.tasks.at(-1)?.id;
+      const row=id&&$('[data-task="'+CSS.escape(id)+'"]');
+      if(lines.length===1&&taskViewport()(row)){
+        notify();
+        form.querySelector('[role=status]').textContent=msg;
+        row.classList.add('highlight-task');
+        setTimeout(()=>row.classList.remove('highlight-task'),1600);
+      }else notify(msg,()=>{
+        if(!row)taskOwner='all';
+        form.elements.quick.blur();render();
+        if(id)focusTask(id);
+      },'Show');
+    }
   });
 }
-document.addEventListener('keydown',e=>{
-  if(e.target.form?.id==='quickAdd'&&e.target.name==='quick'&&e.key==='Enter'&&!e.isComposing&&!e.shiftKey){
-    e.preventDefault();if(!working)submitQuick(e.target.form);
-  }
+function refreshLists(){
+  const host=$('.lists');
+  if(!host)return;
+  const content=document.createElement('template');content.innerHTML=listsView();
+  const next=content.content.firstElementChild;
+  host.className=next.className;
+  for(const name of ['.list-title','.list-results'])host.querySelector(name).replaceWith(next.querySelector(name));
+  paintDots();visibleAlert();
+}
+// Keep the iPhone keyboard open when choosing an owner, date or another item.
+document.addEventListener('mousedown',e=>{
+  if(e.target.closest('#quickAdd[data-kind=tasks] button')&&document.activeElement?.name==='quick')e.preventDefault();
 });
+// The iOS keyboard can report Shift on its blue Done key. Reserve
+// Shift+Enter for physical keyboards. A multiline paste stays intact.
+function quickReturn(e){
+  if(e.target.form?.id!=='quickAdd'||e.target.name!=='quick'||e.isComposing)return;
+  const field=e.target;
+  if(e.type==='keydown'){
+    field.newLine=e.key==='Enter'&&e.shiftKey&&!document.body.classList.contains('keyboard-open');
+    if(e.key!=='Enter'||field.newLine)return;
+  }else if(!['insertLineBreak','insertParagraph'].includes(e.inputType)||field.newLine)return;
+  e.preventDefault();
+  if(!working)submitQuick(field.form);
+}
+document.addEventListener('keydown',quickReturn);
+document.addEventListener('beforeinput',quickReturn);
+document.addEventListener('keyup',e=>{if(e.target.name==='quick')e.target.newLine=false});
+function tickTask(index,withUndo=true){
+  const item=home.tasks[index];
+  if(!item)return;
+  const {id,done}=item;
+  commit({action:'tick',kind:'tasks',index,id,expected:done},()=>{
+    render();
+    const saved=id?home.tasks.find(t=>t.id===id):home.tasks[index];
+    notify(done?'Reopened':'Task complete',withUndo?()=>{
+      const i=home.tasks.findIndex(t=>t.id===saved?.id);
+      if(i<0||home.tasks[i].done===done||JSON.stringify(home.tasks[i])!==JSON.stringify(saved)){notify('That task has changed.');return}
+      tickTask(i,false);
+    }:null);
+  });
+}
+function editDue(value){
+  const field=sheet.querySelector('[name=due]');
+  modal.due=value;field.value=value;
+  for(const b of sheet.querySelectorAll('[data-do=edit-due]'))b.setAttribute('aria-pressed',String(b.dataset.value===value));
+}
 const aisles=[
  ['Fruit & vegetables',['tomatoes','onion','peppers','mixed_peppers','parsley','lemon']],
  ['Meat & sausages',['beef','pork','sausages']],
@@ -181,23 +250,40 @@ function stockDetail(row) {
 }
 function tasksView(){
   const showTask=x=>taskOwner==='all'||x.who===Number(taskOwner);
-  const rows=done=>home.tasks.map((x,i)=>({x,i})).filter(({x})=>x.done===done&&showTask(x))
-    .sort((a,b)=>(a.x.due||'z').localeCompare(b.x.due||'z')).map(({x,i})=>manualRow(x,i,'tasks')).join('');
-  const count=owner=>home.tasks.filter(x=>!x.done&&(owner==='all'||owner===x.who)).length;
-  const total=home.tasks.filter(x=>x.done&&showTask(x)).length;
-  const filters=home.tasks.length?'<div class="owner-filters">'+['all',home.actor,partner(),2].map(v=>
-    btn('who-filter',(v==='all'?'All':v===home.actor?'Mine':taskName(v))+' '+count(v),'chip',v,'aria-pressed="'+(String(v)===taskOwner)+'"')).join('')+'</div>':'';
-  return `<section class="tasks">${filters}
-    ${items('To do',rows(false))||'<div class="empty-list">'+art('notebook')+'<h2>No open tasks</h2>'+(taskOwner==='all'?'':btn('who-filter','See all tasks','plain','all'))+'</div>'}
-    ${completed('Done',total,rows(true)+(taskOwner==='all'?btn('clear','Clear completed tasks','plain') : ''))}</section>`;
+  const groups=['Overdue','Today','Tomorrow','Later','No date','Done'].map(()=>[]);
+  home.tasks.forEach((t,i)=>{
+    if(!showTask(t))return;
+    const d=t.due;
+    groups[t.done?5:!d?4:d<first?0:d===first?1:d===days[1]?2:3].push({t,i});
+  });
+  const rows=group=>group.sort((a,b)=>(a.t.due||'').localeCompare(b.t.due||'')||b.i-a.i)
+    .map(({t,i})=>manualRow(t,i,'tasks')).join('');
+  const open=['Overdue','Today','Tomorrow','Later','No date'].map((name,i)=>items(name,rows(groups[i]))).join('');
+  const clear=taskOwner==='all'?btn('clear','Clear completed tasks','plain'):'';
+  return `<section class="tasks">
+    ${open||'<div class="empty-list">'+art('notebook')+'<h2>No open tasks</h2>'+(taskOwner==='all'?'':btn('who-filter','See all tasks','plain','all'))+'</div>'}
+    ${completed('Done',groups[5].length,rows(groups[5])+clear)}</section>`;
 }
+function taskFilter(){
+  if(!home.tasks.length&&taskOwner==='all')return '';
+  const options=['all',home.actor,partner(),2].map(w=>{
+    const count=home.tasks.filter(t=>!t.done&&(w==='all'||w===t.who)).length;
+    const name=w==='all'?'All':w===home.actor?'Mine':taskName(w);
+    return `<option value="${w}" ${String(w)===taskOwner?'selected':''}>${esc(name)} · ${count}</option>`;
+  });
+  return `<label class="task-filter"><select name="taskFilter" aria-label="Show tasks for">${options}</select>${icon('down',15)}</label>`;
+}
+document.addEventListener('change',e=>{
+  if(e.target.name!=='taskFilter')return;
+  taskOwner=e.target.value;refreshLists();$('[name=taskFilter]')?.focus({preventScroll:true});
+});
 function listsView(){
-  const task=listTab==='Tasks',rows=groceries(),left=remaining(rows).length;
+  const task=listTab==='Tasks',rows=task?{}:groceries(),left=remaining(rows).length;
   return `<div class="lists ${task||!Object.keys(rows).length?'compact':''}">
     <div class="switcher" role="group" aria-label="Lists">
     ${['Groceries','Tasks'].map(label=>btn('list',label,'',label,'aria-pressed="'+(listTab===label)+'"')).join('')}</div>
     <div class="list-title"><h1 class="display">${task?'Shared tasks':left?left+' to buy':purchases.length?'In your cart':'Groceries'}</h1>
-     ${(task?home.tasks.length:left||purchases.length)?art(task?'notebook':'market'):''}</div>
+     ${task?taskFilter():left||purchases.length?art('market'):''}</div>
     ${quickAdd(task?'tasks':'extras')}
     <div class="list-results">${task?tasksView():shoppingView(rows,left)}</div>
   </div>`;

@@ -151,6 +151,49 @@ static int meal_change(Request *r, J *meals) {
     return 200;
 }
 
+// Store a relative choice with the cook, but put a concrete local date on
+// each task. A batch has one activity and no partial writes on failure.
+static int quick_tasks(Request *r, J *tasks) {
+    J *entry = get(r->in, "entry");
+    Str when = str(entry, "when"), text = str(entry, "text");
+    if (!integer(get(entry, "who"), 0, 2) || !IS(when, "today", "tomorrow", "none"))
+        return 400;
+    Str due = eq(when, "none") ? NULL : date_at(r->now, eq(when, "tomorrow"));
+    I owner = num(entry, "who");
+    char *raw = own(strdup(text)), *saveptr = NULL;
+    Str first = NULL, id = NULL;
+    int n = 0;
+    for (char *line = strtok_r(raw, "\r\n", &saveptr); line; line = strtok_r(NULL, "\r\n", &saveptr)) {
+        Str title = trim(line);
+        if (!*title)
+            continue;
+        if (len(tasks) >= 500)
+            return reject(r, "This list holds up to 500 tasks.");
+        if (++n > 60 || !text_ok(title, 120))
+            return reject(r, "Add up to 60 tasks, with 120 characters per line.");
+        id = token();
+        if (n == 1)
+            first = title;
+        push(tasks, OBJ(K("id", S(id)), K("text", S(title)), K("who", N(owner)),
+                        K("due", due ? S(due) : NULL), K("done", B(false))));
+    }
+    if (!n)
+        return 400;
+    J *pref = OBJ(K("who", N(owner)), K("when", S(when)));
+    if (RUN("INSERT OR REPLACE INTO settings VALUES(?,?)", TXT(fmt("tasks:%d", r->actor)), TXT(json(pref))) !=
+        1)
+        return 500;
+    // Both people see these in the list. Only a handoff needs a new alert.
+    if (owner != r->actor) {
+        bool assigned = owner != 2;
+        Str count = n == 1 ? "a task" : fmt("%d tasks", n);
+        Str title = fmt("%s %s %s", people[r->actor], assigned ? "assigned you" : "added", count);
+        event(r, assigned ? "assignment" : "task", n == 1 ? fmt("task:%s", id) : "tasks", title,
+              n == 1 ? first : fmt("%s + %d more", first, n - 1));
+    }
+    return 200;
+}
+
 static int list_change(Request *r, J *h) {
     J *c = r->in;
     Str kind = str(c, "kind"), op = str(c, "action"), who = people[r->actor];
@@ -191,10 +234,15 @@ static int list_change(Request *r, J *h) {
     bool add = eq(op, "add-task");
     if (add && !task)
         return 400;
+    if (add && get(get(c, "entry"), "when"))
+        return quick_tasks(r, a);
     if (!add && !integer(get(c, "index"), 0, (I)len(a)))
         return 400;
     size_t index = add ? len(a) : (size_t)num(c, "index");
     J *old = eq(op, "insert") ? NULL : at(a, index);
+    if (task && eq(op, "tick") && get(c, "id") &&
+        (!old || !eq(str(old, "id"), str(c, "id")) || yes(old, "done") != yes(c, "expected")))
+        return 409;
     Str topic = task ? "task" : "quiet", what = task ? "a task" : "an item", detail = str(old, "text"),
         id = str(old, "id"), title;
     if (task && !*id) {
@@ -245,7 +293,8 @@ static int list_change(Request *r, J *h) {
         title = fmt("%s removed %s", who, what);
     } else
         return 400;
-    event(r, topic, task ? fmt("task:%s", id) : "groceries", title, detail);
+    if (!(task && !old && !eq(op, "insert") && num(get(c, "entry"), "who") == r->actor))
+        event(r, topic, task ? fmt("task:%s", id) : "groceries", title, detail);
     return 200;
 }
 static int house_change(Request *r, J *h) {

@@ -105,6 +105,11 @@ static J *snapshot(Request *r) {
         return NULL;
     put(h, "revision", N(rev));
     put(h, "actor", N(r->actor));
+    {
+        HOT(q, "SELECT value FROM settings WHERE key=?", TXT(fmt("tasks:%d", r->actor)));
+        if (next(q))
+            put(h, "taskDefaults", cj(q, 0));
+    }
     put(h, "outings", outings(r->now));
     {
         HOT(q, "SELECT COALESCE(MAX(rev),0) FROM places");

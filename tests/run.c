@@ -27,6 +27,7 @@ static void accept_dialog(Phone *p) {
     click(p, "dialog .foot button.primary");
 }
 #include "drafts.h"
+#include "tasks.h"
 static void flow(Phone *x, Phone *y) {
     CHECK(yyjson_mut_is_true(
         js(x, "(async()=>{const r=await fetch('/home.js',{cache:'no-store'});const tag=r.headers.get('etag');"
@@ -74,7 +75,8 @@ static void flow(Phone *x, Phone *y) {
     tab(x, "Lists");
     click(x, "[data-do=list][data-value=Tasks]");
     fill(x, "[name=quick]", "Walk Pip");
-    click(x, "[data-do=deadline]:nth-child(2)");
+    click(x, "[data-do=assign][data-value='2']");
+    click(x, "[data-do=deadline][data-value='today']");
     capture(x, "quick");
     click(x, "#quickAdd button");
     see(y, "Mara added a task");
@@ -245,6 +247,7 @@ static void shared_recipe(Phone *x, Phone *y) {
     tap(y, "k-hide");
     tap(x, "close");
     tab(x, "Lists");
+    click(x, "[data-do=list][data-value=Groceries]");
     see(x, "200 g spaghetti");
     tab(x, "Recipes");
     click(x, ".own-recipes [data-do=schedule]");
@@ -387,6 +390,7 @@ static void browser_suite(void) {
     puts("PASS Maps link previews without saving, read-only visits renew the session");
     inbox_test(x);
     assisted_flow(x, y);
+    task_journey(x, y);
     wait_ui(x, "navigator.serviceWorker.controller");
     call(x, "Page.navigate", OBJ(K("url", S("about:blank"))));
     call(y, "Page.navigate", OBJ(K("url", S("about:blank"))));
@@ -466,6 +470,7 @@ int main(int argc, char **argv) {
     rules();
     updated_contracts();
     queue_suite();
+    task_dates();
     recovery_suite();
     CHECK(!mem.bad);
     join_basket();

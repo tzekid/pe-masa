@@ -41,11 +41,10 @@ function visibleTasks(){
   const rev=home.revision;
   taskSeenTimer=setTimeout(()=>{
     if(document.hidden||sheet.open||screenTab!=='Lists'||listTab!=='Tasks')return;
-    const edge=wide.matches?innerHeight:$('nav').getBoundingClientRect().top;
+    const visible=taskViewport();
     for(const row of document.querySelectorAll('li[data-task]')){
       const target='task:'+row.dataset.task;
-      const rect=row.getBoundingClientRect();
-      if(unread(target)&&rect.height&&rect.top>=0&&rect.bottom<=edge)seenThrough(target,rev);
+      if(unread(target)&&visible(row))seenThrough(target,rev);
     }
   },1800);
 }
@@ -268,7 +267,9 @@ function updateSheet(){
     return updateButton(u,`<i class="update-icon" ${u.read?'':'aria-label="Unread" role="img"'}>${icon(glyph,18)}</i><span><small class="update-meta"><span>${esc(dest)}</span><time>${time}</time></small><b>${esc(u.title)}</b><small>${esc(u.detail)}</small></span>`+icon('right',18),
       'update-row'+(u.read?'':' fresh'));
   });
-  const settings=btn('settings',icon('bell',17)+(pushState?.enabled?'Manage notifications':'Turn on notifications')+icon('right',16),'notice-setting');
+  const label=pushState?.enabled?'Manage notifications':needsInstall?'Set up Home Screen alerts':
+    supported&&Notification.permission==='granted'?'Connect notifications':'Turn on notifications';
+  const settings=btn('settings',icon('bell',17)+label+icon('right',16),'notice-setting');
   const more=feed.length>10?'<details><summary>Older updates</summary>'+feed.slice(10).join('')+'</details>':'';
   const mark=unreadCount()?btn('read-all','Mark all as read','plain wide'):'';
   const filter=home.updates.length?'<div class="switcher activity-filter">'+['All','Unread'].map((v,i)=>btn('inbox-filter',v,'',i,'aria-pressed="'+(!!i===only)+'"')).join('')+'</div>':'';
@@ -276,10 +277,10 @@ function updateSheet(){
     '<div class="foot activity-settings">'+settings+'</div>');
 }
 function installGuide(){
-  return '<ol class="install-guide"><li>Open this page in Safari. Tap <b>'+icon('share',17)+' Share</b>, or look under <b>More (…)</b>.</li>'+
-    '<li>Choose <b>Add to Home Screen</b>. If it’s missing, tap <b>View More</b> first.</li>'+
-    '<li>Keep <b>Open as Web App</b> on if shown, then tap <b>Add</b>.</li>'+
-    '<li>Open the sunflower icon and sign in if asked. Tap <b>Turn on notifications</b>, then <b>Allow</b>.</li></ol>';
+  return '<ol class="install-guide"><li>In Safari, tap <b>'+icon('share',17)+' Share</b>.'+(isPad?'':' If it’s hidden, open the page menu or <b>More (…)</b>.')+'</li>'+
+    '<li>Choose <b>Add to Home Screen</b>. Tap <b>View More</b> if needed.</li>'+
+    '<li>Keep <b>Open as Web App</b> on and tap <b>Add</b>.</li></ol>'+
+    '<p>Open the sunflower icon. Sign in with your passkey if asked, then choose whether to get alerts.</p>';
 }
 function blockedGuide(){
   return ios?'<p>In <b>Settings → Notifications → pe masă</b>, turn on <b>Allow Notifications</b>. Come back here to finish.</p>':
@@ -290,7 +291,8 @@ let alertError='',alertCheck=0;
 function selectedAlerts(){try{return localStorage.getItem(optKey)==='yes'}catch{return false}}
 function alertStatus(){
   if(!pushState)return '';
-  return '<div class="delivery-status"><div>'+avatar(home.actor)+'<span>This device</span><b>'+(pushState.enabled?'Connected':'Off')+'</b></div>'+
+  const status=pushState.enabled?'Connected':supported&&Notification.permission==='granted'?'Not connected':'Off';
+  return '<div class="delivery-status"><div>'+avatar(home.actor)+'<span>This device</span><b>'+status+'</b></div>'+
     '<div>'+avatar(partner())+'<span>'+people[partner()]+'</span><b>'+(pushState.partner?'Device registered':'No device yet')+'</b></div></div>';
 }
 function settingsSheet(){
@@ -298,8 +300,8 @@ function settingsSheet(){
   if(modal.invite)return invitationSheet();
   let body;
   const intro='<p>Get alerts for recipe notes, meal decisions, outings, places, messages and shared tasks. Grocery checkmarks stay quiet.</p>';
-  if(needsInstall)body='<div class="setup-note">'+art('notebook')+'<h3>Open the sunflower icon on your Home Screen</h3></div>'+installGuide();
-  else if(!supported)body='<p>This browser can show updates inside pe masă. Use the iPhone Home Screen app for Lock Screen alerts.</p>';
+  if(needsInstall)body=installPreview()+installGuide();
+  else if(!supported)body='<p>Updates are available inside pe masă. For Lock Screen alerts, open the Home Screen app on iPhone or iPad.</p>';
   else if(Notification.permission==='denied')body=blockedGuide()+btn('retry-alerts','Check again','secondary wide');
   else if(pushState?.enabled)body=intro+
     btn('test-alert',icon('bell')+'Send a test to this device','primary wide')+
@@ -307,7 +309,7 @@ function settingsSheet(){
     btn('disable-alert','Turn off on this device','plain wide');
   else body=intro+btn('enable-alert',icon('bell')+(Notification.permission==='granted'?'Connect this device':'Turn on notifications'),'primary wide','',pushState?'':'disabled')+
     empty('Private by default. Messages and task names stay inside pe masă.');
-  return dialogBody('Notifications',alertStatus()+body+'<p id="push-message" role="status">'+esc(alertError)+'</p>'+(alertError&&!pushState?btn('retry-alerts','Check connection','secondary wide'):'')+empty('Each of you needs to connect your own device.'),'',modal.back);
+  return dialogBody(needsInstall&&modal.back!=='updates'?'Add to Home Screen':'Notifications',(needsInstall?'':alertStatus())+body+'<p id="push-message" role="status">'+esc(alertError)+'</p>'+(alertError&&!pushState?btn('retry-alerts','Check connection','secondary wide'):'')+(needsInstall?'':empty('Each of you needs to connect your own device.')),'',modal.back);
 }
 function settingsOrigin(){
   const back=modal?.type==='profile'?'profile':modal?.type==='updates'?'updates':'';
@@ -403,6 +405,7 @@ async function setPush(action,details=false){
   }catch(error){
     await checkPush(seq);
     message=error.message?.startsWith('This subscription')||error.message?.startsWith('The push service')?error.message:
+      action==='on'&&Notification.permission==='granted'?'Alerts are allowed, but this device didn’t connect. Try again shortly.':
       'Couldn’t confirm delivery. Check notification settings and try again.';
   }finally{
     alertBusy=false;

@@ -34,7 +34,7 @@ C puts ownership and bounds checks on the application. That costs extra code for
 
 ## When the phone is asleep or offline
 
-The [service worker](../web/sw.js) can show a reconnect page without storing private responses. A warm [shopping list](../web/shopping.js) keeps pending checkoffs in the tab. Each write still requires the current household revision. Before retrying, the app checks the row identity or the meals and stock behind the quantity. Other changes need a connection.
+The [service worker](../web/sw.js) can show a reconnect page without storing private responses. The [shopping list](../web/shopping.js) keeps pending checkoffs in the tab. An installed app can also restore them after the OS closes it. Each write still requires the current household revision. Before retrying, the app checks the row identity or the meals and stock behind the quantity. Other changes need a connection.
 
 The browser uses an absolute deadline for the on-screen timer. If the cook requests an alert, the [existing delivery thread](../src/push.c) wakes at the deadline. The queue holds only the subscription, a random timer ID and a deadline. An alert is claimed once, with a 30-second push lifetime. Removing a subscription also removes its pending timers.
 

@@ -30,7 +30,11 @@ Start a timer for a timed step. Keep the app open with sound on for the chime. W
 
 ### Share tasks and places
 
-Open **Lists → Tasks**. When you enter a task you can choose who takes it and when it’s due. Tap the saved task for other dates. Plans shows due and overdue items. A due date does not schedule an alarm.
+Open **Lists → Tasks**. Type a task and press Done or Return. You can paste several tasks, one per line. The first suggestion is **Me · Today**. After you add a task, the app remembers your choices across devices. **Today** and **Tomorrow** always follow the household’s date.
+
+Both people see all tasks. Adding one for yourself skips the alert. Assigning a batch to the other person sends one update. Use the filter beside **Shared tasks** to see who’s doing what.
+
+Check off due tasks from **Plans** or tap **Plan → Add a task** for a particular day. Editing a task or adding one from Plans leaves your quick-entry choices alone. A due date does not schedule an alarm.
 
 In **Places**, save a name, an address, a map link or a pin. Use the slash key to search on a keyboard. A saved address is for directions. A place to visit can become an invitation. Choose **Suggest a day** to propose a time. Both people can reply before deciding.
 
@@ -50,7 +54,7 @@ To show agreed plans in Apple Calendar, open your profile, choose **Apple Calend
 
 ### Where information goes
 
-The server keeps the shared household in SQLite. Protect it and its backups. The service worker caches no private pages. Drafts and pending purchases stay in the tab. The Home Screen app remembers cooking positions, checkmarks and timer deadlines locally. Other browser storage holds reminder timing and your notification preference.
+The server keeps household data and profile-specific recipe drafts in SQLite. Protect it and its backups. The service worker caches no private pages. Unsent replies stay in the tab. The Home Screen app can restore pending purchases, cooking positions, checkmarks and timer deadlines for up to 12 hours on the same sign-in. Your browser also remembers the last list you chose, reminder timing and notification preferences.
 
 - The push service receives encrypted messages for registered devices. Message text and task names stay out of notification previews. Showing meal details is optional.
 - Place lookup sends a typed search to Photon. Resolving a short link contacts its map provider. Opening the optional map requests tiles from OpenStreetMap. Directions open the chosen provider.

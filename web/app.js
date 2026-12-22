@@ -7,10 +7,10 @@ let activeKey = priority(first);
 let screenTab = 'Today', listTab = 'Groceries', showDetail = false;
 let delta = '', focusedItem = null;
 let undo = null, noticeTimer;
-function notify(text='',revert=null) {
+function notify(text='',revert=null,label='Undo') {
   clearTimeout(noticeTimer);
   undo=revert;
-  $('#status').innerHTML = esc(text)+(undo?btn('undo','Undo'):'');
+  $('#status').innerHTML = esc(text)+(undo?btn('undo',label):'');
   if (text) noticeTimer = setTimeout(()=>notify(),undo?7000:3600);
 }
 let repaintAfterSheet=false;
@@ -127,7 +127,7 @@ function show(next) {
   sheet.classList.toggle('pull-sheet',['kitchen','notes','profile','updates'].includes(modal.type));
   sheet.innerHTML = modals[modal.type]();
   if (!sheet.open) sheet.showModal();
-  if(next&&['captureRecipe','draft','dishEdit','cover','kitchen'].includes(modal.type)){
+  if(next&&['captureRecipe','draft','dishEdit','cover','kitchen','manual','placeEdit'].includes(modal.type)){
     const title=$('#sheetTitle');title.tabIndex=-1;title.focus({preventScroll:true});
   }
   if(modal.type==='settings'&&pushState&&!pushState.enabled)snoozeAlerts();
@@ -146,7 +146,7 @@ function show(next) {
     const same = buttons.find(b=>b.dataset.do===focus && b.dataset.value===old.dataset.value);
     (same || buttons.find(b=>b.dataset.do===focus))?.focus({preventScroll:true});
   }
-  if (modal.type==='manual' && next) sheet.querySelector('[name="entry"]').focus();
+  if(modal.type==='manual'&&next&&(modal.kind!=='tasks'||modal.index===null))sheet.querySelector('[name="entry"]').focus();
   if (modal.type==='copy') $('#copyText').select();
   if (modal.type==='stock') updateBalance();
 }
@@ -228,7 +228,7 @@ function handle(action,value,anchor,rev) {
       if(!field.value){field.value=value;listInput(field)}
       field.focus();break;
     }
-    case 'tab': if(value==='Places')book.focus=''; if(value==='Lists'){listTab='Groceries';taskOwner='all'} go(value); break;
+    case 'tab': if(value==='Places')book.focus=''; if(value==='Lists')listTab=purchases.length?'Groceries':preferredList(); go(value); break;
     case 'day': viewDay(value);break;
     case 'week': go('Week'); break;
     case 'open': openMealKey(value); break;
@@ -295,12 +295,15 @@ function handle(action,value,anchor,rev) {
     case 'back-editor': modal.v=modal.last; show(); break;
     case 'dish': modal.v=variant(value); show(); break;
     case 'assign': case 'deadline': setTaskOption(action,value);break;
+    case 'edit-due':editDue(value);break;
+    case 'add-for-day':show({type:'manual',kind:'tasks',index:null,who:home.actor,due:value,text:'',parent:modal});break;
+    case 'task-tick':tickTask(Number(value));break;
     case 'owner': modal.who=Number(value); show(); break;
     case 'cook': modal.cook=Number(value); show(); break;
     case 'hour': modal.time=value; show(); break;
     case 'eggs': case 'combo': case 'base': case 'top': case 'size': changeVariant(action,value); break;
     case 'who-filter':taskOwner=value;render();break;
-    case 'list': listTab=value; go('Lists'); break;
+    case 'list': chooseList(value); break;
     case 'shopping': listTab='Groceries'; go('Lists'); break;
     case 'bought': {
       const row=groceries()[value];
@@ -340,6 +343,7 @@ function handle(action,value,anchor,rev) {
     }
     case 'tick': {
       const kind=listName(), index=Number(value);
+      if(kind==='tasks')return tickTask(index);
       if(kind==='extras'&&!home.extras[index].done)return buyExtra(home.extras[index],index);
       const change={action,kind,index};
       commit(change,()=>{
@@ -411,7 +415,7 @@ document.addEventListener('input',event=>{
       break;
     case 'quick':listInput(field);break;
     case 'shortNote':drafts[draftKey('place-note:'+book.focus)]=value;saveDrafts();break;
-    case 'due':modal.due=value;break;
+    case 'due':editDue(value);break;
     case 'entry':
       modal.text=value;
       form.querySelector('.foot button').disabled=!value.trim();
@@ -455,11 +459,15 @@ document.addEventListener('submit',event=>{
 // the layout viewport. Keep the dialog's actions inside the visible rectangle.
 function fitKeyboard(){
   const view=window.visualViewport;
-  const typing=view&&view.scale===1&&innerHeight-view.height>125;
+  // Standalone WebKit subtracts the pan from innerHeight as the page
+  // moves. The layout viewport still describes the full sheet.
+  const layout=document.documentElement.clientHeight;
+  const typing=view&&view.scale===1&&layout-view.height>125;
   document.body.classList.toggle('keyboard-open',!!typing);
   if(typing){
+    document.body.style.setProperty('--view-top',view.offsetTop+'px');
     sheet.style.setProperty('--visible',view.height+'px');
-    sheet.style.setProperty('--covered',Math.max(0,innerHeight-view.height-view.offsetTop)+'px');
+    sheet.style.setProperty('--covered',Math.max(0,layout-view.height-view.offsetTop)+'px');
   }
 }
 window.visualViewport?.addEventListener('resize',fitKeyboard);

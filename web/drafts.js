@@ -76,14 +76,14 @@ function photoPicker(label){
 }
 function coverChoice(m){
   if(m.photo)return '<div class="plate-preview"><img alt="Your chosen photo" src="data:image/jpeg;base64,'+m.photo+'">Your photo'+btn('draft-clear','Remove','plain')+'</div>';
-  return (assisted?'<label class="cover-choice"><input type="checkbox" name="illustrate" '+(m.illustrate?'checked':'')+'>OpenAI cover</label>':'')+
+  return (assisted?'<label class="cover-choice"><input type="checkbox" name="illustrate" '+(m.illustrate?'checked':'')+'>Generate picture</label>':'')+
     '<label class="photo-pick">'+icon('plus',15)+'My photo<input type="file" name="dishPhoto" accept="image/*" aria-label="Use my own cover photo"></label>';
 }
 function captureRecipe(){
   return dialogBody('New recipe',`<label class="field"><b class="label">How do you make it?</b>
     <textarea name="source" rows="5" maxlength="5000" placeholder="Lemon spaghetti for two. A handful of parmesan. No cream…"></textarea></label>
     <div class="capture-tools">${photoPicker('Add a recipe photo')}</div>
-    <small>Type, paste or dictate. OpenAI receives your note and photo. Only you see the draft.</small>${draftProblem}`,
+    <small>ChatGPT drafts your recipe from a note or photo and can generate a picture when you save.</small>${draftProblem}`,
     '<div class="foot"><button class="primary wide">Make a draft</button>'+btn('draft-manual','Write by hand','plain wide')+'</div>');
 }
 // The canvas export strips metadata, including the location of the photo.
@@ -162,7 +162,7 @@ function draftSheet(){
   const lines=r.parts.map((p,i)=>`<li>${btn('draft-amount','<span>'+esc(p.item)+'</span><b>'+esc(amountText(p))+' '+icon('edit',14)+'</b>',p.guess?'estimate':'',i)}</li>`).join('');
   const method=r.method.map(s=>`<li><b>${esc(s.title)}</b>${s.minutes?'<small>'+icon('clock',15)+' '+s.minutes+' min</small>':''}<p>${esc(s.body)}</p></li>`).join('');
   const adjust=`<div class="revision"><label class="field"><b class="label">${m.finished?'What would you change next time?':'Ask for a change'}</b><textarea name="revision" maxlength="900" rows="2" placeholder="Less lemon next time…"></textarea></label>
-  ${btn('draft-revise','Revise draft','secondary wide')}<small>The draft and this change go to OpenAI.</small></div>`;
+  ${btn('draft-revise','Update with ChatGPT','secondary wide')}</div>`;
   const active=kitchen.timers.some(t=>t.id===m.id);
   return dialogBody(title,
     `<div class="draft-summary"><div><h3 class="display">${esc(r.name)}</h3><span>${icon('clock',16)} ${r.minutes} min · Serves ${r.servings}</span></div>${art('notebook')}</div>
@@ -253,7 +253,7 @@ function coverSheet(){
   return dialogBody('Recipe picture',
     `${present?'<div class="cook-image">'+img(modal.id,'dish')+'</div>':''}
     ${photoPicker('Choose a photo')}<small>Your photo stays in your shared cookbook.</small>
-    ${generate?btn('draft-generate','Make a cover','secondary wide')+'<small>OpenAI receives the recipe to create a picture.</small>':''}
+    ${generate?btn('draft-generate','Generate a picture','secondary wide'):''}
     ${r.cover?btn('draft-remove',r.cover==='painting'?'Cancel cover':'Remove picture','plain wide'):''}${draftProblem}`,
     footer('Save photo',true),'close');
 }
