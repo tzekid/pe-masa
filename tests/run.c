@@ -308,10 +308,21 @@ static void supermarket(Phone *p, Phone *other) {
     puts("PASS phone share, offline checkoffs, concurrent shopping and deletion without toggling another "
          "item");
 }
+// Only the next document navigation fails. The worker, passkeys and API stay live.
+static atomic_int empty_launch;
+static enum MHD_Result test_handle(void *cls, Connection *con, Str path, Str method, Str version_string,
+                                   Str chunk, size_t *size, void **state) {
+    if (eq(path, "/") && eq(method, "GET")) {
+        int status = atomic_exchange(&empty_launch, 0);
+        if (status)
+            return reply(con, &(Request){0}, status, "text/html", view(""), true);
+    }
+    return handle(cls, con, path, method, version_string, chunk, size, state);
+}
 static struct MHD_Daemon *serve_test(struct sockaddr_in *addr) {
     struct MHD_Daemon *d = MHD_start_daemon(
-        MHD_USE_INTERNAL_POLLING_THREAD | MHD_USE_TLS | MHD_ALLOW_SUSPEND_RESUME, 0, NULL, NULL, handle, NULL,
-        MHD_OPTION_SOCK_ADDR, addr, MHD_OPTION_THREAD_POOL_SIZE, 4u, MHD_OPTION_HTTPS_MEM_KEY, tls_key,
+        MHD_USE_INTERNAL_POLLING_THREAD | MHD_USE_TLS | MHD_ALLOW_SUSPEND_RESUME, 0, NULL, NULL, test_handle,
+        NULL, MHD_OPTION_SOCK_ADDR, addr, MHD_OPTION_THREAD_POOL_SIZE, 4u, MHD_OPTION_HTTPS_MEM_KEY, tls_key,
         MHD_OPTION_HTTPS_MEM_CERT, tls_cert, MHD_OPTION_URI_LOG_CALLBACK, start_request, NULL,
         MHD_OPTION_NOTIFY_COMPLETED, completed, NULL, MHD_OPTION_END);
     CHECK(d);
@@ -394,8 +405,17 @@ static void browser_suite(void) {
     wait_ui(x, "navigator.serviceWorker.controller");
     CHECK(yyjson_mut_is_true(js(x, "navigator.serviceWorker.ready.then(r=>r.navigationPreload.getState())"
                                    ".then(state=>!state.enabled)")));
+    atomic_store(&empty_launch, 200);
     reopen(x, "/?return#open=groceries");
     see(x, "40 g parmesan");
+    atomic_store(&empty_launch, 502);
+    reopen(x, "/?gateway#open=groceries");
+    see(x, "Try again");
+    CHECK(yyjson_mut_is_true(js(x, "!document.querySelector('#initial')&&location.hash==='#open=groceries'&&"
+                                   "performance.getEntriesByType('navigation')[0].responseStatus===502")));
+    click(x, "main button");
+    see(x, "40 g parmesan");
+    puts("PASS empty launch retries, empty gateway response preserves status and restores groceries on tap");
     call(x, "Page.navigate", OBJ(K("url", S("about:blank"))));
     call(y, "Page.navigate", OBJ(K("url", S("about:blank"))));
     wait_ui(x, "location.href==='about:blank'");
