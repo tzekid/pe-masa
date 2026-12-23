@@ -2,7 +2,8 @@
 // response, intercepts a write, or disguises a real HTTP error as offline.
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
-  await self.registration.navigationPreload?.enable().catch(()=>{});
+  // Older registrations enabled preloading. An empty preload leaves Safari with a blank page.
+  await self.registration.navigationPreload?.disable().catch(()=>{});
   await self.clients.claim();
 })()));
 self.addEventListener('fetch',event=>{
@@ -11,7 +12,7 @@ self.addEventListener('fetch',event=>{
   const url=new URL(request.url);
   if(url.origin!==self.location.origin||url.pathname!=='/')return;
   event.respondWith((async()=>{
-    try{return await event.preloadResponse||await fetch(request)}
+    try{return await fetch(request)}
     catch{
       return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">

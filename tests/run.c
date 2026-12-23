@@ -392,6 +392,10 @@ static void browser_suite(void) {
     assisted_flow(x, y);
     task_journey(x, y);
     wait_ui(x, "navigator.serviceWorker.controller");
+    CHECK(yyjson_mut_is_true(js(x, "navigator.serviceWorker.ready.then(r=>r.navigationPreload.getState())"
+                                   ".then(state=>!state.enabled)")));
+    reopen(x, "/?return#open=groceries");
+    see(x, "40 g parmesan");
     call(x, "Page.navigate", OBJ(K("url", S("about:blank"))));
     call(y, "Page.navigate", OBJ(K("url", S("about:blank"))));
     wait_ui(x, "location.href==='about:blank'");
