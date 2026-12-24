@@ -1,7 +1,8 @@
 // Real page and storage, simulated elapsed time. No phone or external push service is contacted.
 static void no_invite(Phone *p) {
-    CHECK(yyjson_mut_is_true(js(
-        p, "new Promise(resolve=>setTimeout(()=>resolve(!document.querySelector('.alert-invite')),720))")));
+    CHECK(yyjson_mut_is_true(js(p, "new "
+                                   "Promise(resolve=>setTimeout(()=>resolve(!document.querySelector('.alert-"
+                                   "invite,[data-do=show-invite]')),720))")));
 }
 static void foreground(Phone *p, int away, int asked) {
     js(p, fmt("Object.defineProperty(document,'hidden',{value:true,configurable:true});"
@@ -17,6 +18,8 @@ static void reopen(Phone *p, Str route) {
     wait_ui(p, "!window.priorVisit&&document.querySelector('main')?.innerText.trim().length");
 }
 static void expect_invite(Phone *p) {
+    wait_ui(p, "document.querySelector('[data-do=show-invite]') && !document.querySelector('dialog[open]')");
+    tap(p, "show-invite");
     wait_ui(p, "document.querySelector('#sheet[open] .alert-invite')");
     wait_ui(p, "document.querySelector('#sheet').scrollWidth<=innerWidth && "
                "document.querySelector('.alert-actions').getBoundingClientRect().bottom<=innerHeight+1");
@@ -281,7 +284,8 @@ static void apple_views(Phone *p) {
     tap(p, "retry-alerts");
     see(p, "Turn on notifications");
     size_phone(p, 820);
-    expect_invite(p);
+    wait_ui(p, "document.querySelector('#sheet[open] .alert-invite') && "
+               "document.querySelector('.alert-actions').getBoundingClientRect().bottom<=innerHeight+1");
     capture(p, "tablet");
     tap(p, "enable-alert");
     wait_ui(p, "window.resolveConsent");

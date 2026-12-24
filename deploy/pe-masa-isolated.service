@@ -1,0 +1,16 @@
+[Unit]
+Description=pe masă household in a private filesystem
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/services/pe-masa
+ExecStart=%h/services/pe-masa/current/identity.sh %h/services/pe-masa/current/isolate.sh
+Restart=on-failure
+RestartSec=3s
+KillMode=control-group
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=default.target

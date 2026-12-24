@@ -1,0 +1,12 @@
+[Unit]
+Description=pe masă optional shopping requests
+
+[Socket]
+ListenStream=%t/pe-masa-shop/requests
+DirectoryMode=0711
+# The runtime parent is private. The app sees just this subdirectory.
+SocketMode=0600
+ExecStartPost=%h/services/pe-masa/current/identity.sh /usr/bin/setfacl -m u:18942:rw %t/pe-masa-shop/requests
+Accept=yes
+MaxConnections=2
+RemoveOnStop=yes

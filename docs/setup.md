@@ -136,3 +136,5 @@ From the same private terminal, set `HOME_DATA` to the household’s private dir
 Use `0` for the first profile. Both commands keep the shared plans, recipes and lists.
 
 [Use the planner](using.md) · [Engineering and tests](engineering.md)
+
+On a shared Linux host, see [Isolated service and recovery](isolation.md) before choosing the service layout. The isolated units use separate directories for configuration and state, in place of the single private directory above.

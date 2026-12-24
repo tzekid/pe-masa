@@ -149,12 +149,18 @@ static enum MHD_Result reply(Connection *con, Request *r, int status, Str mime, 
         return MHD_NO;
 #define HEADER(k, v) MHD_add_response_header(res, k, v)
     HEADER("Content-Type", mime);
-    HEADER("Content-Security-Policy", csp);
+    HEADER("Content-Security-Policy",
+           r->household_page ? csp
+                             : "default-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors "
+                               "'none'; frame-src 'none'; object-src 'none'; form-action 'none'");
     HEADER("Strict-Transport-Security", "max-age=31536000");
     HEADER("X-Content-Type-Options", "nosniff");
     HEADER("X-Robots-Tag", "noindex, nofollow, noarchive");
     HEADER("Cross-Origin-Resource-Policy", "same-origin");
-    HEADER("Permissions-Policy", policy);
+    HEADER("Permissions-Policy",
+           r->household_page ? policy
+                             : "camera=(), microphone=(), geolocation=(), publickey-credentials-get=(self), "
+                               "publickey-credentials-create=(self)");
     HEADER("Referrer-Policy", "no-referrer");
     // Let repeat launches use the public fonts and sunflower artwork locally.
     // All code, private assets and HTML still go through the origin.
@@ -326,6 +332,7 @@ static int route(Request *r, Client *c, Str path, Str method, Bytes *data, Str *
             if (!html)
                 return 500;
             r->out = NULL;
+            r->household_page = true;
             *data = view(html);
             *mime = "text/html; charset=utf-8";
             return 200;
@@ -433,7 +440,15 @@ int main(int argc, char **argv) {
     if (!dir)
         dir = "private";
     begin_scope();
-    if (!load_site(dir)) {
+    if (argc == 2 && eq(argv[1], "shop")) {
+        products = parse(store_catalog);
+        matcher_model = getenv("BASKET_MODEL");
+        int status = products ? shop_request() : 1;
+        end_scope();
+        return status;
+    }
+    Str config = getenv("HOME_CONFIG") ? getenv("HOME_CONFIG") : dir;
+    if (!load_site(config)) {
         fputs("Missing or invalid household.json in HOME_DATA. See deploy/household.example.json.\n", stderr);
         return 1;
     }
@@ -467,7 +482,7 @@ int main(int argc, char **argv) {
     products = parse(store_catalog);
     if (!recipes || !products)
         return 1;
-    recipe_enabled = load_recipe_key(dir);
+    recipe_enabled = load_recipe_key(config);
     if (!recover_recipes())
         return 1;
     int port = getenv("PORT") ? atoi(getenv("PORT")) : 18942;

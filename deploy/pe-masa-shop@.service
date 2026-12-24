@@ -1,0 +1,11 @@
+[Unit]
+Description=pe masă shopping request
+[Service]
+ExecStart=%h/services/pe-masa/current/identity.sh /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all %h/services/pe-masa/current/pe-masa shop
+Environment=BASKET_CLI=%h/.local/bin/codex
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=110s
+UMask=0077
+LimitCORE=0

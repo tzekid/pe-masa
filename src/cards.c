@@ -22,6 +22,8 @@ static int edit_card(Request *r, J *h) {
     J *old = get(book, id);
     if (!integer(get(c, "version"), 0, LLONG_MAX) || num(c, "version") != num(old, "version"))
         return 409;
+    if (get(get(h, "shoppingFor"), id) && !eq(str(c, "action"), "card.remove"))
+        return reject(r, "Remove this dish from Groceries before changing its ingredients.");
     if (old) {
         MEMBERS (get(h, "meals"), it, k) {
             J *m = VAL(k);
@@ -33,6 +35,15 @@ static int edit_card(Request *r, J *h) {
     if (eq(str(c, "action"), "card.remove")) {
         if (!old)
             return 409;
+        if (get(h, "favourites"))
+            del(get(h, "favourites"), id);
+        if (get(h, "shoppingFor"))
+            del(get(h, "shoppingFor"), id);
+        J *recent = arr();
+        FOREACH (get(h, "recent"), it, tmp, dish)
+            if (!eq(as_str(dish), id))
+                push(recent, clone_json(dish));
+        put(h, "recent", recent);
         del(book, id);
         RUN("DELETE FROM recipe_covers WHERE id=?", TXT(id));
         RUN("DELETE FROM recipe_notes WHERE dish=?", TXT(id));

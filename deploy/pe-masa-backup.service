@@ -1,0 +1,7 @@
+[Unit]
+Description=Verify and encrypt the household snapshot
+[Service]
+Type=oneshot
+ExecStart=%h/services/pe-masa/current/identity.sh %h/services/pe-masa/current/backup.sh
+UMask=0077
+LimitCORE=0

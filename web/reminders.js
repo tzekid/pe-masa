@@ -22,7 +22,11 @@ function reminder(value){
   }
   return memoryReminder;
 }
+function hideOffer(){
+  $('#device-offer')?.replaceChildren();
+}
 function snoozeAlerts(){
+  hideOffer();
   const now=Date.now();
   reminder({seen:now,asked:now});
 }
@@ -48,6 +52,7 @@ function enterAlerts(){
   initPush();
 }
 function leaveAlerts(){
+  hideOffer();
   cancelInvite();
   if(visibleVisit)reminder({...reminder(),seen:Date.now()});
   visibleVisit=false;
@@ -59,6 +64,7 @@ function reconcileInvite(){
   const reply=$('.reply-alert');
   if(reply)reply.hidden=!offerReplyAlert();
   if(pushState?.enabled){
+    hideOffer();
     // If permission is later lost, the next visit can explain how to restore it.
     reminder({seen:Date.now()});
     cancelInvite();
@@ -73,7 +79,10 @@ function reconcileInvite(){
     const {asked,returning}=reminder();
     if(asked&&needsInstall&&pushState.elsewhere)return;
     if(asked&&!returning&&Date.now()-asked<7*dayMs)return;
-    show({type:'settings',invite:true});
+    const offer=$('#device-offer');
+    if(!offer)return;
+    offer.innerHTML=btn('show-invite',icon('bell',18)+(needsInstall?'Add pe masă to your Home Screen':'Get notified about your plans'),'plain')+btn('later-invite','Not now','plain');
+
   },Math.max(0,400-(performance.now()-inviteStart)));
 }
 for(const event of ['pointerdown','keydown','wheel','click','touchstart'])

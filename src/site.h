@@ -90,6 +90,10 @@ static bool load_site(Str dir) {
     fclose(f);
     return ok && n < sizeof data && configure(parse_n(data, n, true));
 }
+static bool matching_enabled(void) {
+    return (getenv("BASKET_CLI") && *getenv("BASKET_CLI")) ||
+           (getenv("SHOP_SOCKET") && *getenv("SHOP_SOCKET"));
+}
 static J *display_settings(int actor) {
     J *names = arr();
     push(names, S(people[0]));
@@ -97,5 +101,5 @@ static J *display_settings(int actor) {
     return OBJ(K("people", names), K("timezone", S(zone)), K("camera", S(camera)), K("pet", S(pet)),
                K("cookbook", S(cookbook)), K("rewe", B(rewe)),
                K("shoppingBrowser", B(actor == 0 && shopping_browser)),
-               K("matching", B(actor == 0 && rewe && getenv("BASKET_CLI") && *getenv("BASKET_CLI"))));
+               K("matching", B(actor == 0 && rewe && matching_enabled())));
 }

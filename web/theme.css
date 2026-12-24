@@ -1,7 +1,7 @@
 @font-face{font-family:Figtree;src:url(/figtree.woff2) format("woff2");font-weight:400 900;font-display:swap}
 @font-face{font-family:Shrikhand;src:url(/shrikhand.woff2) format("woff2");font-display:swap}
-@font-face{font-family:Figtree;src:url(/figtree-romanian.woff2) format("woff2");font-weight:400 900;font-display:swap;unicode-range:U+0103}
-@font-face{font-family:Shrikhand;src:url(/shrikhand-romanian.woff2) format("woff2");font-display:swap;unicode-range:U+0103}
+@font-face{font-family:Figtree;src:url(/figtree-romanian.woff2?v=2) format("woff2");font-weight:400 900;font-display:swap;unicode-range:U+0102-0103,U+011e-011f,U+0130-0131,U+015e-015f,U+0162-0163,U+0218-021b}
+@font-face{font-family:Shrikhand;src:url(/shrikhand-romanian.woff2?v=2) format("woff2");font-display:swap;unicode-range:U+0102-0103,U+011e-011f,U+0130-0131,U+015e-015f,U+0162-0163,U+0218-0219}
 :root{
   --paper:#fffdf8;--ink:#42232a;--muted:#73555a;--berry:#913453;--deep:#762341;
   --petal:#ffe8eb;--pink:#efb3bf;--gold:#ffdf86;--honey:#fff3ce;--line:#ecdccf;
@@ -53,12 +53,12 @@ small{display:block;font-weight:550}
 .hint{margin:6px 0 12px}
 svg{display:block;flex:none}
 img{display:block}
-.display,.wordmark{font-family:Shrikhand,Georgia,serif;color:var(--berry);font-size:clamp(1.95rem,7.8vw,2.38rem);font-weight:400;line-height:1.11;letter-spacing:-.025em}
+.display,.wordmark{font-family:Shrikhand,Figtree,Georgia,serif;color:var(--berry);font-size:clamp(1.95rem,7.8vw,2.38rem);font-weight:400;line-height:1.11;letter-spacing:-.025em}
 .line,.tools,.minor,.modal-head,.by,.facts,.chosen,.origin,.wordmark,header,.list-row,.prior,.day .line{display:flex;align-items:center}
 .line,.minor,header,.modal-head,.prior{justify-content:space-between;gap:10px}
 .primary,.secondary,.chip,.square,.add-day,.switcher,.tab,.tick span,.plain{border-radius:16px}
 .primary,.secondary,.chip{font-weight:750;min-height:46px;padding:10px 14px;text-align:center}
-.primary{color:#4c232b;background:#f6b9c5;border:1px solid #e48fa2;box-shadow:inset 0 1px #ffffff63,0 2px 5px #8b384515}
+
 .secondary,.chip,.square{background:var(--petal);color:var(--deep)}
 .secondary{border:1px solid #f6cfd5}
 button.plain,a.plain,.back,.product{color:var(--berry)}
@@ -254,7 +254,7 @@ body.keyboard-open dialog .modal-head{padding-block:5px}
 #balance{color:var(--berry);font-weight:720}
 @media (hover:hover){
   .plain:hover,.minor button:hover,.back:hover,.deco:hover,.product:hover,.add-day:hover .plus{text-decoration:underline;text-underline-offset:3px}
-  .primary:hover{background:#f0a8b7}
+  .primary:hover{color:white;background:var(--deep)}
   .secondary:hover,.tab:hover,.chip:hover,.square:hover{background:#ffd3da}
   .pick:hover,.details:hover,.agenda-row:hover{color:var(--berry)}
 }
@@ -597,7 +597,7 @@ body{background:linear-gradient(180deg,#fff8df18,#fff8dfb0 640px),repeating-line
 @media(max-width:739px){
  header{min-height:62px}
  .tab{max-width:145px;border-radius:18px;font-size:.8rem;gap:4px}
- nav{border-top:1px solid var(--line);background:#fffdf8f5;box-shadow:0 -4px 20px #81362409;padding:6px 9px calc(5px + env(safe-area-inset-bottom))}
+ nav{border-top:1px solid var(--line);background:var(--paper);box-shadow:0 -4px 20px #81362409;padding:6px 9px calc(5px + env(safe-area-inset-bottom))}
  .day-focus .invite .photo{height:clamp(126px,21svh,204px)}
  .day-focus .changing .photo{height:clamp(95px,14svh,145px)}
  .day-focus .chat{padding-top:12px}
@@ -989,3 +989,35 @@ body.keyboard-open .foot:has([data-do=draft-publish]){display:none}
 .dish-pair .square{margin-bottom:9px}
 .dish-line+.wide,.dish-line+h3,.inner:has(.dish-line) h3,[data-do=draft-generate]{margin-block:14px}
 @media(max-width:370px){.foot:has([data-do=draft-publish]) button{padding-inline:6px;font-size:.95rem}}
+
+/* The first document is usable even if the script is interrupted. */
+#starting{position:fixed;inset:0;z-index:80;display:grid;place-content:center;justify-items:center;gap:12px;background:var(--cream,#fff6d8);animation:reveal-start 0s .85s both;text-align:center;padding:24px}
+@keyframes reveal-start{from{visibility:hidden}to{visibility:visible}}
+#starting a{display:block;color:white;background:var(--berry);font-weight:750;border-radius:20px;padding:13px 22px}
+#device-offer:empty{display:none}
+#device-offer{display:flex;align-items:center;justify-content:center;gap:4px;padding-block:12px;margin:auto;font-size:.92rem}
+#device-offer button:last-child{white-space:nowrap}
+.cook-again{margin-top:8px}
+.cook-again summary{color:var(--berry);font-weight:700;cursor:pointer;padding:12px}
+.cook-again button{width:100%;text-align:left}
+.shop-preview{margin:0;padding:0}
+.shop-preview li{padding:10px 0;border-bottom:1px solid var(--line)}
+.stock-field small{display:block;font-weight:500;color:var(--muted)}
+.other-meal{flex-wrap:wrap;gap:2px}
+.other-meal button{padding-inline:6px;min-width:84px;font-size:.93rem}
+.dish-crop .illustration{display:block;width:100%;height:auto;aspect-ratio:1.22;object-fit:contain}
+@media(max-width:739px){.dish-crop .illustration{height:clamp(62px,10svh,95px);aspect-ratio:auto}}
+.other-meal button{white-space:nowrap}
+@media(max-width:410px){.other-meal svg{display:none}}
+@media(max-width:739px){
+ .plan-heading .display small{white-space:nowrap}
+ .day-focus>.due-tasks{margin-block:14px}
+ .changing .photo{height:clamp(78px,13svh,124px)}
+ .changing .letter{padding-top:12px}
+ .changing .diff{margin-block:8px}
+ .day-focus:has(.action-queue) .invite .photo{height:clamp(78px,14svh,125px)}
+}
+@media(max-width:399px){.plan-heading .display small{display:none}}
+.tick.saving span{background:var(--gold);color:var(--ink);border-color:#b48126}
+.save-progress{font-size:.92rem;font-weight:650;color:var(--deep);white-space:nowrap}
+.modal-head:has(.save-progress){flex-wrap:wrap}

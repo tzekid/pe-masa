@@ -56,7 +56,7 @@ function requestTitle(key,meal) {
 }
 function changeLinks(m) {
   const own = m.pending?.by === home.actor;
-  const reject = m.pending ? own?'Withdraw':m.agreed?'Keep plan':'Pass' : 'Cancel';
+  const reject = m.pending ? own?'Withdraw':m.agreed?'Keep '+m.agreed.time:'Pass' : 'Cancel';
   return `<div class="minor">${btn('time','Change time')}${btn('edit','Edit meal')}${btn('remove',reject)}</div>`;
 }
 function beforeChange(m) {
@@ -117,11 +117,14 @@ function invitation(key,m) {
   const timeline=dateLine(key,meal);
   const by=pending ? (own ? 'Waiting for '+people[partner()] : people[meal.by]+(words.changes?' proposes':' asks'))+' · '+dateLine(key) : 'Agreed · '+timeline;
   const badge = pending ? avatar(meal.by) : '<span class="avatar agreed">'+icon('check',16)+'</span>';
-  const call = own ? '' : pending
+  const later=dayOf(key)!==first;
+  const shopFirst=!pending&&!custom&&!meal.cooked&&(later||cook===partner());
+  const call = meal.cooked ? btn('uncook','Cooked · Undo','secondary wide',key) : shopFirst ?
+    btn('shopping',icon('bag',20)+'See what to buy','primary wide') : own ? '' : pending
     ? btn('yes',icon('check',22)+words.accept,'primary wide')
     : custom?'':cookbook(id,icon('recipes')+'Start cooking','primary wide',true);
-  const lead=pending ? (words.describe ? esc(mealName(meal))+' · '+time : (custom?'At ':'Serve at ')+time) : custom?'Agreed for '+time:'Start at '+startTime(meal);
-  const groceriesLink = !pending && personal(id)&&missingLines(id).length?cookbook(id,'Review ingredients','shopping'):!pending && !custom ? btn('shopping',
+  const lead=meal.cooked?'Cooked':pending ? (words.describe ? esc(mealName(meal))+' · '+time : (custom?'At ':'Serve at ')+time) : custom?'Agreed for '+time:'Start at '+startTime(meal);
+  const groceriesLink = shopFirst?cookbook(id,'Start cooking','plain wide',true):!pending && personal(id)&&missingLines(id).length?cookbook(id,'Review ingredients','shopping'):!pending && !custom ? btn('shopping',
     icon('bag',22)+`<span><b>Groceries</b><small>${esc(delta || listSummary())}</small></span>`+icon('right',19),'shopping') : '';
   return `<article class="invite ${pending?'pending':'settled'}${words?.changes || m.agreed && pending?' changing':''}">
     ${custom?'<div class="custom-meal">'+art('bistro')+'</div>':mealPhoto(id,pending)}
@@ -133,7 +136,7 @@ function invitation(key,m) {
       ${beforeChange(m)}
       ${pending?conflictLine(key,meal.time,true):''}
       ${call}
-      ${changeLinks(m)}
+      ${meal.cooked?'':changeLinks(m)}
       ${own?btn('settings',icon('bell',17)+'Get notified when '+people[partner()]+' replies','reply-alert','',offerReplyAlert()?'':'hidden'):''}
     </div>
     ${groceriesLink}
@@ -145,13 +148,16 @@ function openMeal(key,m) {
   const title = m.apart ? 'Eating separately' : m.ask ? question(key) : 'What’s for '+slots[slotOf(key)].toLowerCase()+'?';
   const choose=m.ask?btn('respond',icon('chat',25)+'<b>Reply</b>','choice-question'):
     btn('ask',icon('chat',25)+'<b>Ask '+people[partner()]+'</b><small>to choose</small>','choice-question');
-  const start = `<div class="suggestions">${defaults.map(id=>btn('suggest',
+  const picks=[...new Set([...Object.keys(home.favourites||{}),...Object.keys(home.book||{}).reverse().slice(0,2),...defaults])].slice(0,5);
+  const recent=(home.recent||[]).filter(id=>recipes[id]);
+  const again=recent.length?'<details class="cook-again"><summary>Cook again</summary>'+recent.map(id=>btn('suggest',img(id)+esc(recipes[id].name)+' · '+portion(id),'pick',id)).join('')+'</details>':'';
+  const start = `<div class="suggestions">${picks.map(id=>btn('suggest',
     '<span class="dish-crop">'+img(id,'tile-photo')+'<small>'+recipes[id].minutes+' min</small></span><b>'+esc(recipes[id].name)+'</b>','tile',id)).join('')}${choose}</div>`;
   return `<article class="blank">${m.ask||m.apart?'<p class="by">'+by+'</p>':''}
     <h2 class="display">${title}</h2>${m.ask ? '<p>'+dateLine(key)+'</p>' : ''}
     ${own ? btn('choose',icon('plus',18)+'Suggest a meal','secondary wide') : start}
     ${m.ask ? btn('remove',own?'Withdraw question':'Pass','plain wide') : ''}
-    <div class="other-meal">${btn('suggest',icon('edit',17)+'Other meal','plain','custom')}${btn('o-for-day',icon('places',17)+'Go out','plain',dayOf(key))}</div>
+    ${again}<div class="other-meal">${btn('choose','Our recipes','plain')}${btn('suggest',icon('edit',17)+'Other meal','plain','custom')}${btn('o-for-day',icon('places',17)+'Go out','plain',dayOf(key))}</div>
     ${!m.ask && !m.apart ? btn('apart','Eating separately','plain wide') : ''}</article>`;
 }
 function mealView(key) {
@@ -201,7 +207,7 @@ function dueTasks(date){
   const due=home.tasks.filter(t=>!t.done&&t.due&&(t.due===date||date===first&&t.due<first))
     .sort((a,b)=>a.due.localeCompare(b.due)||order(a)-order(b));
   if(!due.length)return '';
-  const row=t=>'<div class="due-item">'+btn('task-tick','<span></span>','tick',home.tasks.indexOf(t),'role="checkbox" aria-checked="false" aria-label="Complete '+esc(t.text)+'"')+btn('update','<span><b>'+esc(t.text)+'</b><small>'+
+  const row=t=>'<div class="due-item">'+taskMark(t,home.tasks.indexOf(t),'task-tick')+btn('update','<span><b>'+esc(t.text)+'</b><small>'+
     (t.due<first?'Overdue · ':t.due===first?'Due today · ':'Due · ')+esc(taskName(t.who))+'</small></span>'+icon('right',16),
     'agenda-row due-row'+(t.due<first?' late':''),t.id?'task:'+t.id:'tasks')+'</div>';
   const more=due.length>2?btn('update','All '+due.length+' tasks due'+icon('right',16),'plain wide','tasks'):'';
@@ -217,7 +223,7 @@ function schedule(){
   const focus=tripKey?outingView(o):mealView(activeKey);
   const inRange=days.includes(date);
   const header=inRange?top+(!wide.matches?dateRail(date):'')+dayStrip(date):btn('week',icon('back',17)+'Our week','back');
-  return `<div class="schedule">${!week||wide.matches?'<div class="day-focus">'+header+replyQueue(tripKey?'outing:'+tripKey:activeKey)+(!wide.matches?dueTasks(date):'')+focus+'</div>':''}${week||wide.matches?agenda():''}</div>`;
+  return `<div class="schedule">${!week||wide.matches?'<div class="day-focus">'+header+replyQueue(tripKey?'outing:'+tripKey:activeKey)+focus+(!wide.matches?dueTasks(date):'')+'</div>':''}${week||wide.matches?agenda():''}</div>`;
 }
 let nutritionOpen=false,recipeSort='usual';
 function recipesView() {

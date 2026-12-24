@@ -59,3 +59,11 @@ The server keeps household data and profile-specific recipe drafts in SQLite. Pr
 - The push service receives encrypted messages for registered devices. Message text and task names stay out of notification previews. Showing meal details is optional.
 - Place lookup sends a typed search to Photon. Resolving a short link contacts its map provider. Opening the optional map requests tiles from OpenStreetMap. Directions open the chosen provider.
 - The [optional connections](connections.md) for a store or camera are off on a new installation.
+
+## From shopping to cooking
+
+Pin up to five household favourites in Recipes. Cook again shows recent agreements. A dish with measured ingredients also has **Add ingredients to groceries**. This adds one portion of the recipe to the shared list without asking anyone to agree to a date. If you both choose that dish for a meal, the agreement takes over that request. A second agreement counts as a second meal.
+
+When you finish cooking an agreed recipe, choose the right meal and check the amounts you used. **Update groceries** takes from the amounts already at home first, then from purchases. The unticked ingredients stop contributing to that meal too. Pantry basics are left alone. Finishing without an update closes the recipe on this phone and leaves the shared plan and quantities alone. You can undo a shared completion from the plan while those amounts are unchanged. Nobody can tell from old plans what is still in the fridge. Check **Lists → Groceries → Covered & extra** when you start.
+
+Clear bought items removes checked manual additions, leaving ingredient counts alone. Use Undo immediately if needed. For a repeating task, open it and choose daily or weekly. Checking it moves it to the next date without filling the list with missed weeks.

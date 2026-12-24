@@ -1,4 +1,5 @@
 #include "domain.h"
+#include "pantry.h"
 
 static Str dish_title(J *p) {
     Str id = str(p, "id");
@@ -44,6 +45,8 @@ static int meal_change(Request *r, J *meals) {
         put(meals, k, m);
     }
     J *chat = get(m, "chat"), *a = get(m, "agreed"), *p = get(m, "pending"), *ask = get(m, "ask");
+    if (get(a, "cooked") && !eq(action, "reply"))
+        return reject(r, "Undo cooking before changing this meal.");
     Str title, detail = "", log = NULL;
     Str question = fmt("What do you fancy for %s?", slot);
     if (eq(action, "reply")) {
@@ -194,6 +197,24 @@ static int quick_tasks(Request *r, J *tasks) {
     return 200;
 }
 
+// Keep a single occurrence. Missed weeks never create a backlog.
+static Str following_due(Str due, I now, bool weekly) {
+    Str today = date_at(now, 0);
+    if (!*due)
+        return date_at(now, weekly ? 7 : 1);
+    struct tm d = {.tm_hour = 12, .tm_isdst = -1};
+    strptime(due, "%Y-%m-%d", &d);
+    mktime(&d);
+    if (strcmp(due, today) < 0) {
+        time_t t = now / 1000;
+        struct tm local;
+        localtime_r(&t, &local);
+        return date_at(now, weekly ? (d.tm_wday - local.tm_wday + 6) % 7 + 1 : 1);
+    }
+    d.tm_mday += weekly ? 7 : 1;
+    d.tm_isdst = -1;
+    return stamp(mktime(&d), "%Y-%m-%d", false);
+}
 static int list_change(Request *r, J *h) {
     J *c = r->in;
     Str kind = str(c, "kind"), op = str(c, "action"), who = people[r->actor];
@@ -259,6 +280,9 @@ static int list_change(Request *r, J *h) {
     if (IS(op, "put", "insert", "add-task")) {
         J *e = get(c, "entry");
         Str due = str(e, "due");
+        Str repeat = str(get(e, "repeat") ? e : old, "repeat");
+        if (*repeat && (!task || !IS(repeat, "daily", "weekly") || yes(e, "done")))
+            return 400;
         I who_id = num(e, "who");
         if (!text_ok(str(e, "text"), 120) || !integer(get(e, "who"), 0, task ? 2 : 1) ||
             (!old && len(a) >= 500) || (*due && (!task || !valid_day(due))))
@@ -266,6 +290,8 @@ static int list_change(Request *r, J *h) {
         detail = trim(str(e, "text"));
         J *entry = OBJ(K("id", S(*id ? id : token())), K("text", S(detail)), K("due", *due ? S(due) : NULL),
                        K("who", N(who_id)), K("done", B(yes(e, "done"))));
+        if (*repeat)
+            put(entry, "repeat", S(repeat));
         title = fmt("%s %s %s", who, old ? "updated" : "added", what);
         if (task && (!old || num(old, "who") != who_id)) {
             if (who_id == 1 - r->actor) {
@@ -283,7 +309,15 @@ static int list_change(Request *r, J *h) {
             return 500;
     } else if (eq(op, "tick") && old) {
         bool was = yes(old, "done");
-        put(old, "done", B(!was));
+        if (task && *str(old, "repeat")) {
+            if (!get(c, "expectedDue") || !eq(str(c, "expectedDue"), str(old, "due")))
+                return 409;
+            Str due = following_due(str(old, "due"), r->now, eq(str(old, "repeat"), "weekly"));
+            if (!valid_day(due))
+                return reject(r, "Choose a date in range for the next task.");
+            put(old, "due", S(due));
+        } else
+            put(old, "done", B(!was));
         if (!task)
             return 200;
         put(old, "id", S(id));
@@ -304,6 +338,13 @@ static int house_change(Request *r, J *h) {
     MEMBERS (get(h, "meals"), it, k)
         if (strcmp(as_str(k), oldest) < 0)
             yyjson_mut_obj_iter_remove(&it);
+    RUN("DELETE FROM settings WHERE key='cleared' AND json_extract(value,'$.until')<?", INT(r->now));
+    if (IS(op, "cook", "uncook"))
+        return reconcile(r, h);
+    if (IS(op, "favourite", "shop-dish"))
+        return choose_dish(r, h);
+    if (IS(op, "clear-bought", "restore-bought"))
+        return clear_bought(r, h);
     if (IS(op, "card.save", "card.remove"))
         return edit_card(r, h);
     if (eq(op, "stock")) {
@@ -323,5 +364,19 @@ static int house_change(Request *r, J *h) {
     }
     if (IS(op, "add-task", "add-groceries", "tick", "insert", "delete", "put", "clear"))
         return list_change(r, h);
-    return meal_change(r, get(h, "meals"));
+    int rc = meal_change(r, get(h, "meals"));
+    if (rc == 200 && eq(op, "accept")) {
+        Str id = str(get(get(get(h, "meals"), str(c, "key")), "agreed"), "id");
+        if (get(h, "shoppingFor"))
+            del(get(h, "shoppingFor"), id);
+        if (!eq(id, "custom")) {
+            J *recent = arr();
+            push(recent, S(id));
+            FOREACH (get(h, "recent"), it, tmp, dish)
+                if (len(recent) < 5 && !eq(as_str(dish), id))
+                    push(recent, clone_json(dish));
+            put(h, "recent", recent);
+        }
+    }
+    return rc;
 }

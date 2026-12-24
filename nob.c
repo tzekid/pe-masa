@@ -5,7 +5,7 @@
 static const char *modules[] = {"model",     "components", "meals",   "lists",  "sheets", "alerts",
                                 "reminders", "cards",      "basket",  "places", "pinmap", "capture",
                                 "outings",   "calendar",   "kitchen", "notes",  "deco",   "sync",
-                                "shopping",  "drafts",     "app"};
+                                "shopping",  "pantry", "drafts",     "app"};
 static bool scripts(void) {
     Nob_String_Builder js = {0};
     nob_sb_append_cstr(&js, "(()=>{'use strict';const recipes=");
@@ -35,6 +35,7 @@ typedef struct {
 } Asset;
 static const Asset files[] = {
     {"/style.css", "web/theme.css", "text/css", false},
+    {"/start.js", "web/start.js", "text/javascript", false},
     {"/sw.js", "web/sw.js", "text/javascript", false},
     {"/signin.js", "web/signin.js", "text/javascript", false},
     {"/flower.webp", "web/assets/sunflowers.webp", "image/webp", false},
@@ -58,7 +59,8 @@ static const Asset files[] = {
     {"/places-art.svg", "web/places-art.svg", "image/svg+xml", true},
     {"/outings.css", "web/outings.css", "text/css", true},
     {"/places.css", "web/places.css", "text/css", true},
-#define FOOD(x) {"/food/" x ".webp", "web/assets/" x ".webp", "image/webp", true}
+#define FOOD(x) {"/food/" x ".webp", "web/assets/" x ".webp", "image/webp", true}, \
+                {"/small/" x ".webp", "web/assets/small/" x ".webp", "image/webp", true}
     FOOD("beans"),
     FOOD("chili-both"),
     FOOD("chili-brats"),

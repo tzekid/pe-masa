@@ -1,4 +1,46 @@
 #include "domain.h"
+#include <sys/un.h>
+
+// Optional socket activation keeps the account running the store tools
+// separate from the public HTTP service. Only catalogue IDs and food text cross.
+static Str shop_exchange(Str operation, J *items) {
+    Str path = getenv("SHOP_SOCKET");
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    if (!path || strlen(path) >= sizeof addr.sun_path)
+        return NULL;
+    memcpy(addr.sun_path, path, strlen(path) + 1);
+    Str payload = json(OBJ(K(operation, clone_json(items))));
+    struct timeval limit = {.tv_sec = eq(operation, "match") ? 100 : 17};
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0)
+        return NULL;
+    bool ok = fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 &&
+              setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit) == 0 &&
+              setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof limit) == 0 &&
+              connect(fd, (struct sockaddr *)&addr, sizeof addr) == 0;
+    for (size_t n = strlen(payload); ok && n;) {
+        ssize_t sent = write(fd, payload, n);
+        if (sent <= 0) {
+            ok = false;
+            break;
+        }
+        n -= (size_t)sent;
+        payload += sent;
+    }
+    shutdown(fd, SHUT_WR);
+    char *result = buf(16385);
+    size_t have = 0;
+    while (ok && have < 16385) {
+        ssize_t got = read(fd, result + have, 16385 - have);
+        if (got < 0)
+            ok = false;
+        if (got <= 0)
+            break;
+        have += (size_t)got;
+    }
+    close(fd);
+    return ok && have > 0 && have <= 16384 ? result : NULL;
+}
 
 extern bool run_matcher(const char *const *, const char *const *, Str, Str, char *, size_t);
 extern bool run_handoff(const char *const *, const char *const *, int);
@@ -85,7 +127,14 @@ static Str suggest(Str list) {
 static void *basket_main(void *arg) {
     (void)arg;
     begin_scope();
-    Str result = suggest(pending_list);
+    Str result = NULL;
+    if (getenv("SHOP_SOCKET")) {
+        J *items = parse(pending_list);
+        Str raw = shop_exchange("match", items);
+        if (raw && valid_matches(parse_n(raw, strlen(raw), true), len(items)))
+            result = raw;
+    } else
+        result = suggest(pending_list);
     if (connect_db()) {
         RUN("DELETE FROM matches WHERE created<?", INT(time(NULL) - 86400));
         RUN("INSERT OR REPLACE INTO matches VALUES(?,?,?)", TXT(digest(pending_list)),
@@ -103,7 +152,7 @@ static void join_basket(void) {
         pthread_join(basket_thread, NULL);
 }
 static int basket(Request *r, bool prepare_list) {
-    if (!rewe || !getenv("BASKET_CLI") || !*getenv("BASKET_CLI"))
+    if (!rewe || !matching_enabled())
         return 404;
     I rev = 0;
     J *h = load_house(&rev), *a = arr();
@@ -154,12 +203,8 @@ static int basket(Request *r, bool prepare_list) {
     r->out = OBJ(K("items", items), K("status", S(status)), K("key", S(key)), K("revision", N(rev)));
     return 200;
 }
-static int handoff(Request *r) {
-    if (!shopping_browser || r->actor != 0)
-        return 403;
-    J *lines = get(r->in, "lines");
-    if (!len(lines) || len(lines) > 20 || !integer(get(r->in, "revision"), 0, LLONG_MAX) ||
-        version(0, NULL) != num(r->in, "revision"))
+static int open_products(J *lines) {
+    if (!len(lines) || len(lines) > 20)
         return 400;
     Str home = getenv("HOME"), runtime = getenv("XDG_RUNTIME_DIR");
     if (!home || !runtime)
@@ -190,3 +235,36 @@ static int handoff(Request *r) {
     }
     return 500;
 }
+static int handoff(Request *r) {
+    if (!shopping_browser || r->actor != 0)
+        return 403;
+    J *lines = get(r->in, "lines");
+    if (!len(lines) || len(lines) > 20 || !integer(get(r->in, "revision"), 0, LLONG_MAX) ||
+        version(0, NULL) != num(r->in, "revision"))
+        return 400;
+    if (getenv("SHOP_SOCKET"))
+        return eq(shop_exchange("open", lines), "ok") ? 204 : 500;
+    return open_products(lines);
+}
+
+#ifndef PE_TEST
+static int shop_request(void) {
+    char input[32769];
+    size_t n = fread(input, 1, sizeof input, stdin);
+    if (!n || n >= sizeof input || ferror(stdin))
+        return 1;
+    J *request = parse_n(input, n, true);
+    if (!yyjson_mut_is_obj(request) || yyjson_mut_obj_size(request) != 1)
+        return 1;
+    J *items = get(request, "match"), *lines = get(request, "open");
+    if (lines && open_products(lines) == 204)
+        return fputs("ok", stdout) < 0;
+    if (!len(items) || len(items) > 40)
+        return 1;
+    FOREACH (items, it, step, row)
+        if (!text_ok(as_str(row), 120))
+            return 1;
+    Str result = suggest(json(items));
+    return !result || fputs(result, stdout) < 0;
+}
+#endif

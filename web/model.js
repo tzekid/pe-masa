@@ -46,7 +46,7 @@ function priority(date) {
   const choices = keys.filter(key => thread(key).pending || thread(key).ask);
   return choices.find(key => (thread(key).pending || thread(key).ask).by === partner())
     || choices[0] || keys.filter(key=>thread(key).agreed && (date!==first||thread(key).agreed.time>=clock())).sort((a,b)=>thread(a).agreed.time.localeCompare(thread(b).agreed.time))[0]
-    || keys.find(key => thread(key).agreed) || keys[0] || date+'/2';
+    || keys.filter(key=>thread(key).agreed).sort((a,b)=>thread(b).agreed.time.localeCompare(thread(a).agreed.time))[0] || keys[0] || date+'/2';
 }
 function question(key) {
   return 'What do you fancy for '+slots[slotOf(key)].toLowerCase()+'?';
@@ -108,10 +108,16 @@ function groceries() {
     let need = 0;
     for (const key of days.flatMap(onDay)) {
       const meal = thread(key).agreed;
-      const count = meal && recipes[meal.id]?.needs[id];
+      const count = meal && !meal.cooked && recipes[meal.id]?.needs[id];
       if (!count) continue;
       need = id==='seasoning' ? 1 : need + count;
       source.push({key,count,meal});
+    }
+    for(const dish of Object.keys(home.shoppingFor||{})){
+      const count=recipes[dish]?.needs?.[id];
+      if(!count)continue;
+      need=id==='seasoning'?1:need+count;
+      source.push({key:'shop:'+dish,count,meal:{id:dish}});
     }
     const {held,bought,assumed} = stockFor(id);
     if (!need && !bought && !held) continue;

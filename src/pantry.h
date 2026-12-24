@@ -1,0 +1,112 @@
+#pragma once
+#include "domain.h"
+
+// Completion belongs to one agreement. Quantities and the end of demand
+// must share the same transaction, including when both cooks tap Finish.
+static int reconcile(Request *r, J *h) {
+    J *c = r->in, *stock = get(h, "stock");
+    Str key = str(c, "key");
+    if (!slot_key(key) || strcmp(copy_n(key, 10), date_at(r->now, -1)) < 0)
+        return 400;
+    J *m = get(get(h, "meals"), key), *a = get(m, "agreed"), *done = get(a, "cooked");
+    Str id = str(a, "id");
+    bool undo = eq(str(c, "action"), "uncook");
+    if (!a || get(m, "pending") || !eq(str(c, "id"), id) || !!done != undo ||
+        !integer(get(c, "sequence"), num(get(a, "calendar"), "sequence"),
+                 num(get(a, "calendar"), "sequence")))
+        return reject(r, "That meal changed. Check the plan before updating groceries.");
+    J *dish = card_id(id) ? get(get(h, "book"), id) : get(recipes, id);
+    if (!dish)
+        return 400;
+    J *needs = get(dish, "needs"), *used = get(c, "used"), *adjustments = obj();
+    if (!undo && (!yyjson_mut_is_obj(used) || yyjson_mut_obj_size(used) != yyjson_mut_obj_size(needs)))
+        return 400;
+    MEMBERS (needs, it, k) {
+        Str food = as_str(k);
+        J *v = get(stock, food), *row = get(done, food);
+        I held = num(v, "held"), bought = num(v, "bought");
+        if (undo) {
+            if (!row)
+                continue;
+            if (held != num(row, "held") || bought != num(row, "bought") || yes(v, "assumed"))
+                return reject(r, "Quantities changed since cooking. Check groceries before undoing.");
+            put(v, "held", N(held + num(row, "fromHome")));
+            put(v, "bought", N(bought + num(row, "fromShop")));
+        } else {
+            if (!integer(get(used, food), 0, yes(v, "assumed") ? 0 : held + bought))
+                return reject(r, "Check the amount used against the quantity in groceries.");
+            I count = num(used, food);
+            if (!count)
+                continue;
+            I from_home = count < held ? count : held, from_shop = count - from_home;
+            held -= from_home;
+            bought -= from_shop;
+            put(v, "held", N(held));
+            put(v, "bought", N(bought));
+            put(adjustments, food,
+                OBJ(K("held", N(held)), K("bought", N(bought)), K("fromHome", N(from_home)),
+                    K("fromShop", N(from_shop))));
+        }
+    }
+    put(a, "cooked", undo ? NULL : adjustments);
+    event(r, "quiet", key, fmt("%s %s cooking", people[r->actor], undo ? "undid" : "finished"),
+          str(dish, "name"));
+    return 200;
+}
+
+// The undo buffer stays out of normal snapshots, even at the 500-row limit.
+static int clear_bought(Request *r, J *h) {
+    J *a = get(h, "extras");
+    if (eq(str(r->in, "action"), "restore-bought")) {
+        QUERY(q, "SELECT value FROM settings WHERE key='cleared'");
+        J *old = next(q) ? cj(q, 0) : NULL, *items = get(old, "rows");
+        if (!old || num(old, "rev") != num(r->in, "batch") || num(old, "actor") != r->actor ||
+            num(old, "until") < r->now || len(items) + len(a) > 500)
+            return reject(r, "Couldn’t restore those items. Check the latest list.");
+        FOREACH (items, it, step, row)
+            push(a, clone_json(row));
+        RUN("DELETE FROM settings WHERE key='cleared'");
+        return 200;
+    }
+    J *bought = arr(), *open = arr();
+    FOREACH (a, it, step, v)
+        push(yes(v, "done") ? bought : open, clone_json(v));
+    if (!len(bought))
+        return 400;
+    J *batch =
+        OBJ(K("actor", N(r->actor)), K("rev", N(r->rev)), K("until", N(r->now + 30000)), K("rows", bought));
+    RUN("INSERT OR REPLACE INTO settings VALUES('cleared',?)", TXT(json(batch)));
+    put(h, "extras", open);
+    return 200;
+}
+
+static int choose_dish(Request *r, J *h) {
+    Str id = str(r->in, "id");
+    bool favourite = eq(str(r->in, "action"), "favourite");
+    Str field = favourite ? "favourites" : "shoppingFor";
+    J *dish = card_id(id) ? get(get(h, "book"), id) : get(recipes, id);
+    if (!dish || !yyjson_mut_is_bool(get(r->in, "enabled")))
+        return 400;
+    if (!favourite && !yyjson_mut_obj_size(get(dish, "needs")))
+        return 400;
+    J *list = get(h, field);
+    if (!list) {
+        list = obj();
+        put(h, field, list);
+    }
+    if (yes(r->in, "enabled")) {
+        if (favourite && !get(list, id) && yyjson_mut_obj_size(list) >= 5)
+            return reject(r, "Unpin a favourite before adding another. There are five spaces.");
+        if (!favourite) {
+            MEMBERS (get(h, "meals"), it, k) {
+                J *meal = get(VAL(k), "agreed");
+                if (!get(meal, "cooked") && eq(str(meal, "id"), id) &&
+                    strcmp(copy_n(as_str(k), 10), date_at(r->now, 0)) >= 0)
+                    return reject(r, "This dish is already on the list.");
+            }
+        }
+        put(list, id, N(r->rev));
+    } else
+        del(list, id);
+    return 200;
+}

@@ -34,6 +34,20 @@ function cardGuide(r){
 function activeCard(id){
   return !!id&&Object.values(home.meals).some(t=>t.pending?.id===id||t.agreed?.id===id||t.before?.id===id);
 }
+function cardForm(){
+  return Object.fromEntries(new FormData($('#dialogForm')));
+}
+function rememberCard(){
+  modal.form=cardForm();
+  modal.scroll=$('.inner').scrollTop;
+}
+function changedCard(){
+  const form=$('#dialogForm');
+  return [...form.elements].some(e=>e.name&&e.value!==e.defaultValue);
+}
+document.addEventListener('focusin',event=>{
+  if(modal?.type==='card'&&event.target.name)modal.field=event.target.name;
+});
 function cardSheet(){
   const {id}=modal, r=home.book?.[id], locked=activeCard(id);
   const title=!r?'New recipe':locked?'Save a copy':'Edit recipe';
@@ -69,6 +83,7 @@ function cardActions(id){
   const mapped=Object.keys(recipes[id].needs).length;
   const add=missing.length?btn('card-items',icon('bag',18)+'Add '+missing.length+(mapped?' extra':'')+' to groceries','secondary wide',id):!mapped?empty('These ingredients are on your list.'):'';
   return (mapped?empty('Matched ingredients go on the list when you agree on a meal.'):'')+add+
+    (activeCard(id)?btn('recipe-notes','Note for next time','plain wide',noteKey(id)):'')+
     btn('card-edit',icon('edit',17)+(activeCard(id)?'Save a copy':'Edit recipe'),'plain wide',id)+pictureActions(id);
 }
 function missingLines(id){
@@ -91,6 +106,7 @@ function cardAction(action,id){
     show({type:'card',id,version:r?.version||0});return;
   }
   if(action==='card-remove'){
+    if(modal.type==='card')rememberCard();
     show({type:'removeCard',id,version:r.version,parent:modal});return;
   }
   if(action==='card-confirm'){

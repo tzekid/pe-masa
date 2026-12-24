@@ -34,6 +34,9 @@ function closeSheet() {
 }
 function dismissSheet(){
   if(working||editingDraft)return;
+  if(modal?.type==='card'&&changedCard()){
+    rememberCard();show({type:'discardCard',parent:modal});return;
+  }
   if(modal?.parent)show(modal.parent);
   else closeSheet();
 }
@@ -87,7 +90,7 @@ function render(reset=false) {
 }
 let viewedDate=first;
 function go(tab,key,anchor='') {
-  pushTarget='';pendingRev=0;
+  hideOffer();pushTarget='';pendingRev=0;
   if(screenTab==='Camera'&&tab!=='Camera')pauseCamera();
   viewedDate=anchor||(key&&!key.startsWith('outing:')?dayOf(key):tab==='Today'?first:'');
   $('#nudge').replaceChildren();
@@ -107,14 +110,18 @@ function openMealKey(key) {
   go(screenTab==='Today' && dayOf(key)===first ? 'Today':'Week',key);
 }
 function decision(action,key=activeKey,proposal) {
-  const before=groceries();
+  const before=groceries(), prior=thread(key).agreed;
   commit({action,key,proposal},()=>{
     activeKey=key;tripKey='';
     screenTab=dayOf(key)===first && screenTab==='Today'?'Today':'Week';
     showDetail=true;
     delta=listChange(before,groceries());
     render(true);
-    if (!thread(key).agreed && delta) notify(delta);
+    if(action==='cancel'&&prior)notify(slots[slotOf(key)]+' cancelled',()=>{
+      if(selected(thread(key))||!days.includes(dayOf(key)))return notify('Check the latest plan.');
+      show({type:'editor',mode:'edit',key,name:prior.name||'',v:variant(prior.id),time:prior.time,cook:prior.cook});
+    },'Propose again');
+    else if (!thread(key).agreed && delta) notify(delta);
   });
 }
 function show(next) {
@@ -147,6 +154,12 @@ function show(next) {
     (same || buttons.find(b=>b.dataset.do===focus))?.focus({preventScroll:true});
   }
   if(modal.type==='manual'&&next&&(modal.kind!=='tasks'||modal.index===null))sheet.querySelector('[name="entry"]').focus();
+  if(modal.type==='card'&&modal.form){
+    const fields=$('#dialogForm').elements;
+    for(const [name,value] of Object.entries(modal.form))fields.namedItem(name).value=value;
+    $('.inner').scrollTop=modal.scroll;
+    (fields.namedItem(modal.field)||sheet.querySelector('[data-do=card-remove]'))?.focus({preventScroll:true});
+  }
   if (modal.type==='copy') $('#copyText').select();
   if (modal.type==='stock') updateBalance();
 }
@@ -159,7 +172,7 @@ function editMeal(key,mode,id) {
     cook:previous?.cook??current?.cook??home.actor,time:previous?.time??current?.time??hours[slotOf(key)]});
 }
 function plan(date,id) {
-  const free = [2,0,1].find(i=>!present(thread(date+'/'+i)));
+  const free = [2,0,1].find(i=>(date!==first||hours[i]>=clock())&&!present(thread(date+'/'+i)));
   show({type:'planner',date,slot:id ? 2 : free ?? 2,id});
 }
 function updateBalance() {
@@ -229,6 +242,15 @@ function handle(action,value,anchor,rev) {
       field.focus();break;
     }
     case 'tab': if(value==='Places')book.focus=''; if(value==='Lists')listTab=purchases.length?'Groceries':preferredList(); go(value); break;
+    case 'meal-used': modal.key=value;show();break;
+    case 'finish-only': finishLocal(modal.id);break;
+    case 'uncook': undoCooking(value);break;
+    case 'clear-bought': show({type:'clearBought'});break;
+    case 'shop-recipe': show({type:'shopReview',id:value,parent:modal});break;
+    case 'pin-recipe': commit({action:'favourite',id:value,enabled:!home.favourites?.[value]},()=>{repaintAfterSheet=true;show()});break;
+    case 'discard-card':closeSheet();break;
+    case 'show-invite': show({type:'settings',invite:true});break;
+    case 'later-invite': snoozeAlerts();break;
     case 'day': viewDay(value);break;
     case 'week': go('Week'); break;
     case 'open': openMealKey(value); break;
@@ -297,6 +319,13 @@ function handle(action,value,anchor,rev) {
     case 'assign': case 'deadline': setTaskOption(action,value);break;
     case 'edit-due':editDue(value);break;
     case 'add-for-day':show({type:'manual',kind:'tasks',index:null,who:home.actor,due:value,text:'',parent:modal});break;
+    case 'task-retry': {
+      const job=taskProblems.get(value);
+      if(job){taskProblems.delete(value);taskWrites.set(value,job);paintTasks();drainTasks()}
+      break;
+    }
+    case 'task-dismiss':taskProblems.delete(value);paintTasks();break;
+    case 'repeat-task':modal.repeat=value;show();break;
     case 'task-tick':tickTask(Number(value));break;
     case 'owner': modal.who=Number(value); show(); break;
     case 'cook': modal.cook=Number(value); show(); break;
@@ -329,7 +358,7 @@ function handle(action,value,anchor,rev) {
       const kind=listName();
       const item=home[kind][index];
       if(kind==='tasks'&&item?.id)seenThrough('task:'+item.id,home.revision);
-      show({type:'manual',kind,index,due:item?.due||'',who:item?.who ?? home.actor,text:item?.text ?? ''});
+      show({type:'manual',kind,index,due:item?.due||'',repeat:item?.repeat,who:item?.who ?? home.actor,text:item?.text ?? ''});
       break;
     }
     case 'delete': {
@@ -363,6 +392,9 @@ function submitSheet(form) {
   if(submitTrip(modal)||submitPlaceForm(modal))return;
   const fields=form.elements;
   switch (modal.type) {
+    case 'clearBought': return clearBought();
+    case 'shopReview': return submitShop();
+    case 'cooking': return submitCooking(fields);
     case 'clear': commit({action:'clear',kind:'tasks'}); break;
     case 'editor': {
       const {key,v,cook}=modal;
@@ -379,7 +411,7 @@ function submitSheet(form) {
       const text=fields.entry.value.trim();
       if (!text) return;
       const i=index ?? home[kind].length;
-      commit({action:'put',kind,index:i,entry:{text,who,due:fields.due?.value||'',done:home[kind][i]?.done ?? false}});
+      commit({action:'put',kind,index:i,entry:{text,who,due:fields.due?.value||'',repeat:modal.repeat||'',done:home[kind][i]?.done ?? false}});
       break;
     }
     default: closeSheet();
@@ -531,4 +563,5 @@ render();
 
 enterAlerts();
 openFromURL();
+if(document.querySelector('nav button')&&$('#view').childElementCount)$('#starting')?.remove();
 wake();

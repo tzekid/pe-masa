@@ -271,7 +271,12 @@ function placeAction(action,value){
       if(p){delete drafts[draftKey('place-note:'+p.id)];saveDrafts();draw()}
       break;
     case 'p-view':showPlace(value);break;
-    case 'p-back':showPlace('');window.scrollTo(0,book.listY||0);break;
+    case 'p-back':{
+      const previous=book.focus;
+      showPlace('');window.scrollTo(0,book.listY||0);
+      document.querySelector('.place-open[data-value="'+CSS.escape(previous)+'"]')?.focus({preventScroll:true});
+      break;
+    }
     case 'p-retry':book.error=false;book.rev=-1;render();break;
     case 'p-tag':filters={...initialFilters(),status:'all',tag:value};showPlace('');break;
     case 'p-preview-close':selectPin('');$('#pinPreview')?.replaceChildren();break;

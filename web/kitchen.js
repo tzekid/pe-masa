@@ -150,7 +150,7 @@ function syncKitchen(){
   const bar=$('#kitchenBar');
   const firstTimer=kitchen.timers[0];
   const id=firstTimer?.id||kitchen.last;
-  bar.hidden=!id||modal?.type==='kitchen';
+  bar.hidden=!id||modal?.type==='kitchen'||modal?.type==='cooking';
   const resume=kitchen.timers.map((t,i)=>btn('k-timer',icon('clock',18)+esc(recipeGuide(t.id).steps[t.step].timer)+' <b data-kclock="'+i+'"></b>','timer-pill',i)).join('');
   bar.innerHTML=resume||(!id?'':'<div class="resume-pill">'+btn('k-resume',icon('recipes',18)+'Resume '+esc((kitchen.progress[id]?.edition||recipes[id]).name),'timer-pill',id)+btn('k-hide',icon('close',17),'','','aria-label="Hide cooking shortcut"')+'</div>');
   clearTimeout(kitchenInterval);
@@ -201,7 +201,7 @@ function kitchenSheet(){
   const actions=steps?btn('k-prev',icon('back',20),'square','','aria-label="Previous step"'+(p.step?'':' disabled'))+
     btn(p.step+1<n?'k-next':'k-finish',p.step+1<n?'Next step '+icon('right',18):'Finish cooking','primary wide'):
     (changed?'':tasting(id)?btn('draft-open','Back to draft','secondary',id):btn('k-plan','Plan','secondary',id))+btn('k-view',p.step?'Resume cooking':'Start cooking','primary wide',1);
-  return dialogBody(esc(r.name),(!steps?top:'')+tabs+(steps?body:details),
+  return dialogBody(esc(r.name),(!steps?top:'')+tabs+(steps?body:details+(changed||tasting(id)?'':shopActions(id))),
     `<div class="foot kitchen-foot"><div id="kitchenAlert" role="status" class="sr-only"></div>${timers}${timers?'<small id="alarmHint"></small>':''}<div class="line">${actions}</div></div>`);
 }
 function kitchenAction(action,value){
@@ -236,7 +236,7 @@ function kitchenAction(action,value){
       if(kitchen.timers.some(t=>t.id===id)){
         $('#kitchenAlert').className='hint';$('#kitchenAlert').textContent='Stop or dismiss this recipe’s timers first.';return;
       }
-      delete kitchen.progress[id];if(kitchen.last===id)kitchen.last='';saveKitchen();if(tasting(id)&&draftFor(id)?.state==='ready')return openDraft(id,true);closeSheet();return;
+      return reviewCooking(id);
     case 'k-start':
       if(kitchen.timers.length>=2||kitchen.timers.some(timer=>timer.id===id&&timer.step===p.step))return;
       unlockAudio();

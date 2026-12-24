@@ -31,11 +31,13 @@ function reviewNotice(){
   }else if(type==='editor'||type==='remove'||type==='planner'){
     const key=modal.key||(type==='planner'?modal.date+'/'+modal.slot:activeKey);
     affected=!same(home.meals[key],deferred.meals[key]);
+  }else if(['cooking','shopReview','clearBought'].includes(type)){
+    affected=!same(home.stock,deferred.stock)||!same(home.meals,deferred.meals)||!same(home.extras,deferred.extras)||!same(home.shoppingFor,deferred.shoppingFor)||!same(home.book,deferred.book);
   }else if(type==='manual')affected=!same(home[modal.kind],deferred[modal.kind]);
   else if(type==='stock')affected=!same(home.stock[modal.id],deferred.stock[modal.id])||!same(home.meals,deferred.meals);
   else if(type==='basket')affected=!same(home.stock,deferred.stock)||!same(home.extras,deferred.extras)||!same(home.meals,deferred.meals);
   if(!affected&&!waitingReview)return;
-  if(type==='editor'||type==='card'||type==='removeCard'||(type==='dishEdit'&&!tasting(modal.id))){
+  if(['cooking','shopReview','clearBought'].includes(type)||type==='editor'||type==='card'||type==='removeCard'||(type==='dishEdit'&&!tasting(modal.id))){
     waitingReview=true;
     sheet.querySelectorAll('.foot button.primary').forEach(button=>button.disabled=true);
   }
@@ -159,6 +161,7 @@ function canMerge(change,old,fresh){
     const item=fresh.tasks.find(t=>t.id===change.id);
     return !!item&&item.done===change.expected&&same(item,old.tasks[change.index]);
   }
+  if(['cook','uncook'].includes(change.action))return same(old.stock,fresh.stock)&&same(old.meals[change.key],fresh.meals[change.key]);
   if(change.key)return same(old.meals[change.key],fresh.meals[change.key])&&same(old.book,fresh.book);
   if(change.action?.startsWith('card.'))return same(old.book,fresh.book)&&same(old.meals,fresh.meals);
   if(change.kind)return same(old[change.kind],fresh[change.kind]);
@@ -169,6 +172,11 @@ async function commit(change,after=()=>render()){
   if(working)return;
   working=true;
   document.body.classList.add('working');
+  const saving=sheet.open?sheet:$('#sync');
+  saving.setAttribute('aria-busy','true');
+  const feedback=document.createElement('span');
+  feedback.className='save-progress';feedback.role='status';feedback.textContent='Saving…';
+  (sheet.open?sheet.querySelector('.modal-head'):saving)?.append(feedback);
   clearTimeout(nextPoll);controller?.abort();controller=null;
   try {
     let source=home;
@@ -229,6 +237,7 @@ async function commit(change,after=()=>render()){
       area.scrollTop=0;
     }else notify(message);
   } finally{
+    saving.removeAttribute('aria-busy');feedback.remove();
     document.body.classList.remove('working');
     working=false;flush();finishPush();wake();
   }

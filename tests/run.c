@@ -11,6 +11,7 @@
     } while (0)
 #include "browser.h"
 #include "contracts.h"
+#include "pantry.h"
 #include "reminders.h"
 static char temp_dir[] = "/tmp/pe-masa-tests-XXXXXX";
 static int cleanup_file(const char *file, const struct stat *meta, int flag, struct FTW *info) {
@@ -496,6 +497,7 @@ int main(int argc, char **argv) {
     queue_suite();
     task_dates();
     recovery_suite();
+    shopping_cycles();
     CHECK(!mem.bad);
     join_basket();
     close_db(db);

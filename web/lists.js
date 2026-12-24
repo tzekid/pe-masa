@@ -57,9 +57,9 @@ function focusTask(id){
 function manualRow(item,i,kind) {
   const {text,done,who,id,due}=item,task=kind==='tasks';
   const date=task&&due&&(done||due<first||due>days[1])?`<small class="${due<first&&!done?'late':''}">${esc(planDate(due))}</small>`:'';
-  const label = `<span><b>${esc(text)}</b>${date}</span>${task?'<small class="assignee">'+(who===2?icon('house',15):avatar(who))+esc(taskName(who))+'</small>':''}${icon('right',16)}`;
+  const label = `<span><b>${esc(text)}</b>${date}${item.repeat?'<small>Repeats '+item.repeat+'</small>':''}</span>${task?'<small class="assignee">'+(who===2?icon('house',15):avatar(who))+esc(taskName(who))+'</small>':''}${icon('right',16)}`;
   const mark=task&&id?`data-task="${esc(id)}"`:'';
-  return `<li class="list-row ${done?'done':''}" ${mark}>${tick('tick',i,done,text)}${btn('manual',label,'details',i)}${task&&id&&unread('task:'+id)?'<i class="task-dot" aria-label="New"></i>':''}</li>`;
+  return `<li class="list-row ${done?'done':''}" ${mark}>${task?taskMark(item,i):tick('tick',i,done,text)}${btn('manual',label,'details',i)}${task&&id&&unread('task:'+id)?'<i class="task-dot" aria-hidden="true"></i>':''}</li>`;
 }
 function items(title,rows) {
   return rows ? `<section class="list-group"><h2>${title}</h2><ul>${rows}</ul></section>` : '';
@@ -113,7 +113,7 @@ function submitQuick(form){
   const lines=linesOf(form.elements.quick.value);
   if(!lines.length)return;
   if(lines.length>60||lines.some(s=>[...s].length>120)||lines.length+home[kind].length>500){
-    notify(lines.length+home[kind].length>500?'This list holds up to 500 items.':'Use up to 60 lines with 120 characters each.');return;
+    notify(lines.length+home[kind].length>500?(!task&&home.extras.some(x=>x.done)?'500 items on this list. Clear bought items to make room.':'This list holds up to 500 items.'):'Use up to 60 lines with 120 characters each.');return;
   }
   const {who,when}=adding,raw=adding[kind];
   const change=task?{action:'add-task',kind,entry:{who,when,text:lines.join('\n')}}:{action:'add-groceries',kind,message:lines.join('\n')};
@@ -170,19 +170,75 @@ function quickReturn(e){
 document.addEventListener('keydown',quickReturn);
 document.addEventListener('beforeinput',quickReturn);
 document.addEventListener('keyup',e=>{if(e.target.name==='quick')e.target.newLine=false});
+// Keep task writes separate from modal saves. Send one intended state at a
+// time and re-find its ID after every response, even if another tab edited it.
+const taskWrites=new Map(), taskProblems=new Map();
+let ticking=false;
+function taskMark(item,i,action='tick'){
+  const pending=taskWrites.has(item.id), name=(action==='tick'?'':'Complete ')+item.text;
+  const label=name+(unread('task:'+item.id)?' · New':'')+(pending?' · Saving':'');
+  if(!pending)return tick(action,i,item.done,label);
+  return btn(action,'<span>'+icon('clock',16)+'</span>','tick saving',i,
+    'role="checkbox" disabled aria-busy="true" aria-checked="'+!item.done+'" aria-label="'+esc(label)+'"');
+}
+function taskIssues(){
+  return [...taskProblems.entries()].map(([id,p])=>'<div class="stale line" role="status"><span>'+esc(p.text)+
+    (p.changed?' changed. Check the latest list.':' · Save unconfirmed.')+'</span>'+
+    (p.changed?'':btn('task-retry','Retry','plain',id))+btn('task-dismiss','Dismiss','plain',id)+'</div>').join('');
+}
+function paintTasks(){
+  if(sheet.open||working)return;
+  if(screenTab==='Lists'&&listTab==='Tasks')refreshLists();
+  else if(['Today','Week','Camera'].includes(screenTab)&&!document.activeElement?.matches('input,textarea'))draw();
+}
 function tickTask(index,withUndo=true){
   const item=home.tasks[index];
-  if(!item)return;
-  const {id,done}=item;
-  commit({action:'tick',kind:'tasks',index,id,expected:done},()=>{
-    render();
-    const saved=id?home.tasks.find(t=>t.id===id):home.tasks[index];
-    notify(done?'Reopened':'Task complete',withUndo?()=>{
-      const i=home.tasks.findIndex(t=>t.id===saved?.id);
-      if(i<0||home.tasks[i].done===done||JSON.stringify(home.tasks[i])!==JSON.stringify(saved)){notify('That task has changed.');return}
-      tickTask(i,false);
-    }:null);
-  });
+  if(!item||taskWrites.has(item.id))return;
+  // Old installations could have rows without an ID. The first save gives
+  // them one under the original revision, without retrying against an index.
+  if(!item.id)return commit({action:'tick',kind:'tasks',index});
+  taskProblems.delete(item.id);
+  taskWrites.set(item.id,{...item,withUndo});
+  paintTasks();drainTasks();
+}
+function sameTask(a,b){
+  return a&&b&&a.id===b.id&&a.text===b.text&&a.who===b.who&&a.due===b.due&&a.repeat===b.repeat;
+}
+async function drainTasks(){
+  if(ticking||!taskWrites.size)return;
+  ticking=true;
+  try{
+    while(taskWrites.size){
+      const [id,job]=taskWrites.entries().next().value;
+      let saved,changed=false;
+      try{
+        for(let attempt=0;attempt<3;attempt++){
+          const base=deferred&&deferred.revision>home.revision?deferred:home;
+          const index=base.tasks.findIndex(t=>t.id===id),item=base.tasks[index];
+          if(!sameTask(item,job)){changed=true;break}
+          if(item.done!==job.done){saved=item;break}
+          const res=await postJSON('/api/change',{actor:base.actor,revision:base.revision,kind:'tasks',action:'tick',id,index,expected:job.done,expectedDue:job.due||''});
+          if(res.status===401||res.status===403){location.replace('/');return}
+          if(!res.ok&&res.status!==409)throw Error();
+          const state=await res.json();
+          if(state.actor!==home.actor){location.replace('/');return}
+          receive(state);
+          if(res.ok){saved=state.tasks.find(t=>t.id===id);break}
+        }
+      }catch{ /* Keep the intended state for an explicit retry. */ }
+      taskWrites.delete(id);
+      if(!saved)taskProblems.set(id,{...job,changed});
+      paintTasks();
+      if(sheet.open||working)continue;
+      if(!saved){notify(changed?'A task changed. Check Tasks.':'Couldn’t confirm a task. Retry in Tasks.');continue}
+      if(!taskWrites.size&&!taskProblems.size)notify(job.repeat?'Next · '+planDate(saved.due):job.done?'Reopened':'Task complete',job.withUndo?()=>{
+        const i=home.tasks.findIndex(t=>t.id===id);
+        if(!sameTask(home.tasks[i],saved)||home.tasks[i].done!==saved.done){notify('That task has changed.');return}
+        if(job.repeat)return commit({action:'put',kind:'tasks',index:i,entry:job},()=>{render();notify('Original date restored')});
+        tickTask(i,false);
+      }:null);
+    }
+  }finally{ticking=false;wake()}
 }
 function editDue(value){
   const field=sheet.querySelector('[name=due]');
@@ -230,6 +286,8 @@ function shoppingView(rows,left){
     <section class="shopping-list">
       ${left?controls+shoppingGroups(all):purchases.length?'':emptyList}
       ${pendingPurchases()}
+      ${Object.keys(home.shoppingFor||{}).map(id=>btn('shop-recipe',esc(recipes[id].name)+' · Remove request','plain wide',id)).join('')}
+      ${done?btn('clear-bought','Clear bought items ('+done+')','plain wide','',''+(purchases.length?'disabled':'')):''}
       ${completed('Covered & extra',covered.length+done,covered.map(groceryRow).join('')+extra)}
       ${basics?'<details class="basic"><summary>Pantry basics · assumed at home</summary><ul>'+basics+'</ul></details>':''}
     </section>
@@ -240,7 +298,7 @@ function stockDetail(row) {
   const {id,source,need,left,extra,assumed,bought,held} = row;
   const product = packLink(id);
   const example = product ? link('https://www.rewe.de/shop/p/'+product[1],'REWE · '+product[0],'product') : '';
-  const meals = source.map(({meal,count,key})=>`<div class="origin">${img(meal.id)}<span><b>${esc(recipes[meal.id].name)}</b><small>${dayName(dayOf(key))} · ${slots[slotOf(key)]}</small></span><b>${units(id,count)}</b></div>`).join('');
+  const meals = source.map(({meal,count,key})=>`<div class="origin">${img(meal.id)}<span><b>${esc(recipes[meal.id].name)}</b><small>${key.startsWith('shop:')?'Shopping only':dayName(dayOf(key))+' · '+slots[slotOf(key)]}</small></span><b>${units(id,count)}</b></div>`).join('');
   const line = extra ? units(id,extra)+' extra' : assumed ? 'Assumed at home' : left ? units(id,left)+' to buy' : 'Covered';
   const actions = btn('stock',icon('edit',17)+'Adjust quantities','secondary wide',id);
   return `<div class="origin-list"><h2>${foods[id]}</h2><p>${line}</p>${meals}
@@ -260,7 +318,7 @@ function tasksView(){
     .map(({t,i})=>manualRow(t,i,'tasks')).join('');
   const open=['Overdue','Today','Tomorrow','Later','No date'].map((name,i)=>items(name,rows(groups[i]))).join('');
   const clear=taskOwner==='all'?btn('clear','Clear completed tasks','plain'):'';
-  return `<section class="tasks">
+  return `<section class="tasks">${taskIssues()}
     ${open||'<div class="empty-list">'+art('notebook')+'<h2>No open tasks</h2>'+(taskOwner==='all'?'':btn('who-filter','See all tasks','plain','all'))+'</div>'}
     ${completed('Done',groups[5].length,rows(groups[5])+clear)}</section>`;
 }
