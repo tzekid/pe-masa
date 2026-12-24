@@ -7,7 +7,7 @@ function applyUpdate(state) {
   if (state.revision<home.revision || state.revision===home.revision&&state.seen<=home.seen) return false;
   const dataChanged=state.revision!==home.revision;
   home=state;indexCards();
-  if(dataChanged){delta='';notify()}
+  if(dataChanged){delta='';if(!retainUndo)notify()}
   updateBell();
   paintDots();
   if(!dataChanged&&modal?.type==='updates')show();

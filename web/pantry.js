@@ -103,6 +103,7 @@ function clearBought(){
   commit({action:'clear-bought'},()=>{
     const batch=home.revision;
     render();
-    notify('Bought items cleared',()=>commit({action:'restore-bought',batch}));
+    // This undo is a server-checked batch, independent of array positions.
+    notify('Bought items cleared',()=>commit({action:'restore-bought',batch}),'Undo',true);
   });
 }

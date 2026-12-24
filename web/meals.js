@@ -120,8 +120,10 @@ function invitation(key,m) {
   const later=dayOf(key)!==first;
   const shopFirst=!pending&&!custom&&!meal.cooked&&(later||cook===partner());
   const review=!pending&&!custom&&!meal.cooked&&personal(id)&&missingLines(id).length;
+  const left=shopFirst?remaining(groceries()).length:0;
+  const shopLabel=left?'See what to buy · '+left:purchases.length?'Check pending purchases':'Groceries · All covered';
   const call = meal.cooked ? btn('uncook','Cooked · Undo','secondary wide',key) : shopFirst ?
-    review?cookbook(id,icon('bag',20)+'Review ingredients','primary wide'):btn('shopping',icon('bag',20)+'See what to buy','primary wide') : own ? '' : pending
+    review?cookbook(id,icon('bag',20)+'Review ingredients','primary wide'):btn('shopping',icon('bag',20)+shopLabel,'primary wide') : own ? '' : pending
     ? btn('yes',icon('check',22)+words.accept,'primary wide')
     : custom?'':cookbook(id,icon('recipes')+'Start cooking','primary wide',true);
   const quickFinish=!pending&&!custom&&!meal.cooked&&!later&&Object.keys(recipes[id].needs).length

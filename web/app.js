@@ -6,10 +6,10 @@ wide.addEventListener('change',()=>{
 let activeKey = priority(first);
 let screenTab = 'Today', listTab = 'Groceries', showDetail = false;
 let delta = '', focusedItem = null;
-let undo = null, noticeTimer;
-function notify(text='',revert=null,label='Undo') {
+let undo = null, noticeTimer, retainUndo=false;
+function notify(text='',revert=null,label='Undo',keepOnChange=false) {
   clearTimeout(noticeTimer);
-  undo=revert;
+  undo=revert;retainUndo=keepOnChange;
   $('#status').innerHTML = esc(text)+(undo?btn('undo',label):'');
   if (text) noticeTimer = setTimeout(()=>notify(),undo?7000:3600);
 }
