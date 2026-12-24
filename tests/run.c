@@ -245,7 +245,7 @@ static void shared_recipe(Phone *x, Phone *y) {
                "document.querySelector('[name=ingredients]')?.value==='2 lemons'");
     tap(x, "close");
     see(x, "Discard your changes?");
-    tap(x, "discard-card");
+    tap(x, "discard-edits");
     puts("PASS handwritten edits survive cancellation of recipe removal until explicitly discarded");
     see(y, "Mara added a recipe");
     click(y, "#nudge .live-update");

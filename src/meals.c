@@ -229,11 +229,13 @@ static int list_change(Request *r, J *h) {
         size_t n = 0;
         Str first = "";
         for (char *s = strtok_r(raw, "\r\n", &state); s; s = strtok_r(NULL, "\r\n", &state)) {
+            Str line = trim(s);
+            if (!*line)
+                continue;
             if (++n > 60 || len(a) >= 500)
                 return reject(r, "Add up to 60 items at once, with up to 500 on the list.");
-            if (!text_ok(s, 120))
+            if (!text_ok(line, 120))
                 return reject(r, "Keep each item to 120 characters.");
-            Str line = trim(s);
             if (n == 1)
                 first = line;
             push(a, OBJ(K("id", S(token())), K("text", S(line)), K("who", N(r->actor)), K("done", B(false))));

@@ -46,7 +46,7 @@ button:disabled{opacity:.48;cursor:default}
 button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #612749;outline-offset:2px}
 input,textarea{min-width:0;padding:12px;border:1px solid #d6baaf;background:white;border-radius:12px}
 input:focus,textarea:focus{outline:2px solid var(--berry);outline-offset:1px}
-input::placeholder{color:#816364;opacity:1}
+input::placeholder,textarea::placeholder{color:#816364;opacity:1}
 input[type=time]{width:118px;height:46px;color:var(--berry);font-weight:750;text-align:center;padding:7px}
 small,.hint,.event{font-size:.875rem;line-height:1.4;color:var(--muted)}
 small{display:block;font-weight:550}
@@ -996,7 +996,9 @@ body.keyboard-open .foot:has([data-do=draft-publish]){display:none}
 #starting a{display:block;color:white;background:var(--berry);font-weight:750;border-radius:20px;padding:13px 22px}
 #device-offer:empty{display:none}
 #device-offer{display:flex;align-items:center;justify-content:center;gap:4px;padding-block:12px;margin:auto;font-size:.92rem}
-#device-offer button:last-child{white-space:nowrap}
+#device-offer button:last-child{white-space:nowrap;padding-inline:14px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+#device-offer button:first-child{padding-inline:10px}
+.cooked-now{border-top:1px solid var(--line);border-radius:0;font-size:.92rem}
 .cook-again{margin-top:8px}
 .cook-again summary{color:var(--berry);font-weight:700;cursor:pointer;padding:12px}
 .cook-again button{width:100%;text-align:left}

@@ -173,7 +173,7 @@ document.addEventListener('keyup',e=>{if(e.target.name==='quick')e.target.newLin
 // Keep task writes separate from modal saves. Send one intended state at a
 // time and re-find its ID after every response, even if another tab edited it.
 const taskWrites=new Map(), taskProblems=new Map();
-let ticking=false;
+let ticking=null;
 function taskMark(item,i,action='tick'){
   const pending=taskWrites.has(item.id), name=(action==='tick'?'':'Complete ')+item.text;
   const label=name+(unread('task:'+item.id)?' · New':'')+(pending?' · Saving':'');
@@ -205,10 +205,11 @@ function sameTask(a,b){
   return a&&b&&a.id===b.id&&a.text===b.text&&a.who===b.who&&a.due===b.due&&a.repeat===b.repeat;
 }
 async function drainTasks(){
-  if(ticking||!taskWrites.size)return;
-  ticking=true;
+  if(ticking||working||!taskWrites.size)return;
+  let finished;
+  ticking=new Promise(done=>finished=done);
   try{
-    while(taskWrites.size){
+    while(taskWrites.size&&!working){
       const [id,job]=taskWrites.entries().next().value;
       let saved,changed=false;
       try{
@@ -238,7 +239,7 @@ async function drainTasks(){
         tickTask(i,false);
       }:null);
     }
-  }finally{ticking=false;wake()}
+  }finally{ticking=null;finished();if(!working)wake()}
 }
 function editDue(value){
   const field=sheet.querySelector('[name=due]');
@@ -286,6 +287,7 @@ function shoppingView(rows,left){
     <section class="shopping-list">
       ${left?controls+shoppingGroups(all):purchases.length?'':emptyList}
       ${pendingPurchases()}
+      ${yesterdayCooking()}
       ${Object.keys(home.shoppingFor||{}).map(id=>btn('shop-recipe',esc(recipes[id].name)+' · Remove request','plain wide',id)).join('')}
       ${done?btn('clear-bought','Clear bought items ('+done+')','plain wide','',''+(purchases.length?'disabled':'')):''}
       ${completed('Covered & extra',covered.length+done,covered.map(groceryRow).join('')+extra)}

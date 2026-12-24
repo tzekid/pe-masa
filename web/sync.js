@@ -31,15 +31,15 @@ function reviewNotice(){
   }else if(type==='editor'||type==='remove'||type==='planner'){
     const key=modal.key||(type==='planner'?modal.date+'/'+modal.slot:activeKey);
     affected=!same(home.meals[key],deferred.meals[key]);
-  }else if(['cooking','shopReview','clearBought'].includes(type)){
+  }else if(['cooking','shopReview','clearBought','undoMeal'].includes(type)){
     affected=!same(home.stock,deferred.stock)||!same(home.meals,deferred.meals)||!same(home.extras,deferred.extras)||!same(home.shoppingFor,deferred.shoppingFor)||!same(home.book,deferred.book);
   }else if(type==='manual')affected=!same(home[modal.kind],deferred[modal.kind]);
   else if(type==='stock')affected=!same(home.stock[modal.id],deferred.stock[modal.id])||!same(home.meals,deferred.meals);
   else if(type==='basket')affected=!same(home.stock,deferred.stock)||!same(home.extras,deferred.extras)||!same(home.meals,deferred.meals);
   if(!affected&&!waitingReview)return;
-  if(['cooking','shopReview','clearBought'].includes(type)||type==='editor'||type==='card'||type==='removeCard'||(type==='dishEdit'&&!tasting(modal.id))){
+  if(['cooking','shopReview','clearBought','undoMeal'].includes(type)||type==='editor'||type==='card'||type==='removeCard'||(type==='dishEdit'&&!tasting(modal.id))){
     waitingReview=true;
-    sheet.querySelectorAll('.foot button.primary').forEach(button=>button.disabled=true);
+    sheet.querySelectorAll('.foot button.primary,[data-do=finish-only]').forEach(button=>button.disabled=true);
   }
   if(draft){
     for(const node of sheet.querySelectorAll('button.primary, [data-do=o-select], [data-do=o-switch], [data-do=o-add]'))node.disabled=true;
@@ -82,6 +82,14 @@ function receive(state){
   if(!working && state.placeRevision!==home.placeRevision && screenTab!=='Places' &&
      ['meals','stock','tasks','extras','outings','book','shoppingFor','favourites','recent'].every(k=>JSON.stringify(home[k])===JSON.stringify(state[k]))){
     deferred=null;applyUpdate(state);if(modal?.type==='updates')show();return;
+  }
+  // Refresh only the rows while the quick-add field owns focus. A full
+  // redraw interrupts typing and deferring reverts the just-saved checkbox.
+  if(!working&&!sheet.open&&screenTab==='Lists'&&listTab==='Tasks'&&document.activeElement?.matches('#quickAdd textarea')){
+    if(deferred?.revision>state.revision)state=deferred;
+    deferred=null;
+    if(applyUpdate(state))refreshLists();
+    return;
   }
   if(working || sheet.open || document.activeElement?.matches('input,textarea')){
     if(modal?.type==='kitchen'&&state.updates.some(u=>u.target===noteKey(modal.id)&&!u.read))sheet.querySelector('.recipe-notes')?.classList.add('has-news');
@@ -162,6 +170,11 @@ function canMerge(change,old,fresh){
     return !!item&&item.done===change.expected&&same(item,old.tasks[change.index]);
   }
   if(['cook','uncook'].includes(change.action))return change.key!=='shopping'&&same(old.stock,fresh.stock)&&same(old.meals[change.key],fresh.meals[change.key]);
+  if(change.action==='favourite')return same(old.book,fresh.book)&&same(old.favourites,fresh.favourites);
+  if(change.action==='shop-dish')return same(old.book,fresh.book)&&same(old.shoppingFor,fresh.shoppingFor)&&
+    same(old.stock,fresh.stock)&&same(old.meals,fresh.meals);
+  if(change.action==='clear-bought')return same(old.extras,fresh.extras);
+  if(change.action==='restore-bought')return true; // server verifies batch, actor, time and space
   if(change.key)return same(old.meals[change.key],fresh.meals[change.key])&&same(old.book,fresh.book);
   if(change.action?.startsWith('card.'))return same(old.book,fresh.book)&&same(old.meals,fresh.meals);
   if(change.kind)return same(old[change.kind],fresh[change.kind]);
@@ -179,7 +192,10 @@ async function commit(change,after=()=>render()){
   (sheet.open?sheet.querySelector('.modal-head'):saving)?.append(feedback);
   clearTimeout(nextPoll);controller?.abort();controller=null;
   try {
-    let source=home;
+    // Finish just the in-flight task before this edit. The remaining taps
+    // use stable task IDs and resume on the revision returned by this save.
+    if(ticking)await ticking;
+    let source=deferred?.revision>home.revision&&canMerge(change,home,deferred)?deferred:home;
     for(let attempt=0;attempt<2;attempt++){
       const request={...change,revision:source.revision,actor:home.actor};
       if(attempt&&change.kind==='tasks'&&change.action==='tick'&&change.id)
@@ -239,7 +255,7 @@ async function commit(change,after=()=>render()){
   } finally{
     saving.removeAttribute('aria-busy');feedback.remove();
     document.body.classList.remove('working');
-    working=false;flush();finishPush();wake();
+    working=false;flush();finishPush();wake();drainTasks();
   }
 }
 async function logout(){

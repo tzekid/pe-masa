@@ -119,12 +119,15 @@ function invitation(key,m) {
   const badge = pending ? avatar(meal.by) : '<span class="avatar agreed">'+icon('check',16)+'</span>';
   const later=dayOf(key)!==first;
   const shopFirst=!pending&&!custom&&!meal.cooked&&(later||cook===partner());
+  const review=!pending&&!custom&&!meal.cooked&&personal(id)&&missingLines(id).length;
   const call = meal.cooked ? btn('uncook','Cooked · Undo','secondary wide',key) : shopFirst ?
-    btn('shopping',icon('bag',20)+'See what to buy','primary wide') : own ? '' : pending
+    review?cookbook(id,icon('bag',20)+'Review ingredients','primary wide'):btn('shopping',icon('bag',20)+'See what to buy','primary wide') : own ? '' : pending
     ? btn('yes',icon('check',22)+words.accept,'primary wide')
     : custom?'':cookbook(id,icon('recipes')+'Start cooking','primary wide',true);
+  const quickFinish=!pending&&!custom&&!meal.cooked&&!later&&Object.keys(recipes[id].needs).length
+    ?btn('cooked-now','Mark as cooked','plain wide cooked-now',id):'';
   const lead=meal.cooked?'Cooked':pending ? (words.describe ? esc(mealName(meal))+' · '+time : (custom?'At ':'Serve at ')+time) : custom?'Agreed for '+time:'Start at '+startTime(meal);
-  const groceriesLink = shopFirst?cookbook(id,'Start cooking','plain wide',true):!pending && personal(id)&&missingLines(id).length?cookbook(id,'Review ingredients','shopping'):!pending && !custom ? btn('shopping',
+  const groceriesLink = shopFirst?cookbook(id,'Start cooking','plain wide',true):review?cookbook(id,'Review ingredients','shopping'):!pending && !custom ? btn('shopping',
     icon('bag',22)+`<span><b>Groceries</b><small>${esc(delta || listSummary())}</small></span>`+icon('right',19),'shopping') : '';
   return `<article class="invite ${pending?'pending':'settled'}${words?.changes || m.agreed && pending?' changing':''}">
     ${custom?'<div class="custom-meal">'+art('bistro')+'</div>':mealPhoto(id,pending)}
@@ -136,7 +139,7 @@ function invitation(key,m) {
       ${beforeChange(m)}
       ${pending?conflictLine(key,meal.time,true):''}
       ${call}
-      ${meal.cooked?'':changeLinks(m)}
+      ${meal.cooked?'':changeLinks(m)}${quickFinish}
       ${own?btn('settings',icon('bell',17)+'Get notified when '+people[partner()]+' replies','reply-alert','',offerReplyAlert()?'':'hidden'):''}
     </div>
     ${groceriesLink}

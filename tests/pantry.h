@@ -45,6 +45,11 @@ static void shopping_cycles(void) {
         }
     }
     puts("PASS shopping without a plan, agreement, two meals, mixed stock, duplicate cooks and shared undo");
+    Request lines = save(0,
+                         OBJ(K("action", S("add-groceries")), K("kind", S("extras")),
+                             K("message", S(" apples \n  \n\t\n oats"))),
+                         rev++, 200);
+    CHECK(len(get(lines.out, "extras")) == 2 && eq(str(at(get(lines.out, "extras"), 1), "text"), "oats"));
     Str date = date_at(ms(), 0);
     J *entry = OBJ(K("text", S("Wash towels")), K("due", S(date)), K("who", N(2)), K("repeat", S("weekly")));
     Request added =

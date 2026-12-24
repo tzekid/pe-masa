@@ -140,11 +140,12 @@ function manualSheet() {
 }
 const modals = {
   cooking:cookingReview,shopReview,
+  undoMeal:()=>dialogBody('Restore this meal?',empty('Groceries changed after cooking. Your current quantities will stay as they are. Check what’s left to buy after restoring the meal.'),footer('Restore meal and keep quantities')),
   clearBought:()=>dialogBody('Clear '+home.extras.filter(x=>x.done).length+' bought items?',empty('Only checked manual items will be cleared. Pantry quantities, shopping requests and open items will stay.'),footer('Clear bought items')),
   captureRecipe:captureRecipe, draft:draftSheet, dishEdit:dishEditor, cover:coverSheet,
   card:cardSheet,
-  discardCard:()=>dialogBody('Discard your changes?',empty('These edits haven’t been saved.')+
-    btn('close','Keep editing','primary wide')+btn('discard-card','Discard changes','plain wide')),
+  discardEdits:()=>dialogBody('Discard your changes?',empty('These edits haven’t been saved.')+
+    btn('close','Keep editing','primary wide')+btn('discard-edits','Discard changes','plain wide')),
   removeCard:()=>dialogBody('Remove this recipe?',empty('This removes the recipe and its notes for both of you.')+
     btn('card-confirm','Remove recipe','primary wide',modal.id)+btn('close','Keep editing','plain wide')),
   notes:notesSheet,calendar:calendarSheet,kitchen:kitchenSheet,

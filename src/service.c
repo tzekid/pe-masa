@@ -449,7 +449,9 @@ int main(int argc, char **argv) {
     }
     Str config = getenv("HOME_CONFIG") ? getenv("HOME_CONFIG") : dir;
     if (!load_site(config)) {
-        fputs("Missing or invalid household.json in HOME_DATA. See deploy/household.example.json.\n", stderr);
+        fputs("Missing or invalid household.json in the configuration directory. See "
+              "deploy/household.example.json.\n",
+              stderr);
         return 1;
     }
     prepare_assets();

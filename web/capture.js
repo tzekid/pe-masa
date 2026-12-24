@@ -1,8 +1,12 @@
 function newPlaceID(){return crypto.randomUUID().replaceAll('-','')}
+function placeFields(m){
+  return JSON.stringify([m.name,m.address,m.purpose,m.link,m.pin,m.category,m.tags,m.note]);
+}
 function editPlace(p,parent=null){
   show({type:'placeEdit',parent,id:p?.id||newPlaceID(),version:p?.version||0,name:p?.name||parent?.query||'',address:p?.address||'',
     purpose:p?(isAddress(p)?'address':'visit'):filters.category==='address'?'address':'',attached:p?.address||'',
     link:p?.link||'',pin:p?.pin||null,category:p?.category||(filters.category==='address'?'other':filters.category||'other'),tags:p?p.tags.join(', '):filters.tag,note:p?.note||''});
+  modal.originalPlace=placeFields(modal);
 }
 function locatePlace(m,point){
   m.pin=point;m.attached=m.address.trim();m.accuracy=0;m.duplicate=null;m.options=null;
@@ -246,6 +250,11 @@ document.addEventListener('toggle',e=>{
   if(e.target.matches?.('.more-details')&&modal?.type==='placeEdit'&&e.target.isConnected)modal.more=e.target.open;
 },true);
 document.addEventListener('keydown',e=>{
+  // Some browsers clear search fields on Escape before the dialog can
+  // ask whether the unsaved place should be discarded.
+  if(e.key==='Escape'&&!e.isComposing&&modal?.type==='placeEdit'&&e.target.type==='search'){
+    e.preventDefault();dismissSheet();return;
+  }
   if(e.key==='Enter'&&!e.isComposing&&modal?.type==='placeEdit'&&!modal.version&&e.target.name==='name'){
     e.preventDefault();
     if(!working&&!waitingReview)requestSearch();

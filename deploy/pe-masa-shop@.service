@@ -1,7 +1,7 @@
 [Unit]
 Description=pe masă shopping request
 [Service]
-ExecStart=%h/services/pe-masa/current/identity.sh /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all %h/services/pe-masa/current/pe-masa shop
+ExecStart=%h/services/pe-masa/current/identity.sh --helper %h/services/pe-masa/current/pe-masa shop
 Environment=BASKET_CLI=%h/.local/bin/codex
 EnvironmentFile=-%h/services/pe-masa/matcher.env
 StandardInput=socket

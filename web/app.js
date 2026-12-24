@@ -34,8 +34,12 @@ function closeSheet() {
 }
 function dismissSheet(){
   if(working||editingDraft)return;
-  if(modal?.type==='card'&&changedCard()){
-    rememberCard();show({type:'discardCard',parent:modal});return;
+  const type=modal?.type;
+  if((type==='card'&&changedCard())||
+     (type==='dishEdit'&&modal.originalDish!==JSON.stringify(modal.dish))||
+     (type==='placeEdit'&&modal.originalPlace!==placeFields(modal))){
+    if(type==='card')rememberCard();
+    show({type:'discardEdits',parent:modal});return;
   }
   if(modal?.parent)show(modal.parent);
   else closeSheet();
@@ -243,12 +247,16 @@ function handle(action,value,anchor,rev) {
     }
     case 'tab': if(value==='Places')book.focus=''; if(value==='Lists')listTab=purchases.length?'Groceries':preferredList(); go(value); break;
     case 'meal-used': modal.key=value;show();break;
-    case 'finish-only': finishLocal(modal.id);break;
+    case 'finish-only': if(!waitingReview&&!purchases.length)submitCooking(null,true);break;
+    case 'yesterday-cooked': return reviewCooking(thread(value).agreed.id,value);
+    case 'cooked-now':
+      if(kitchen.timers.some(t=>t.id===value))return notify('Stop or dismiss the recipe timer first.');
+      return reviewCooking(value,activeKey);
     case 'uncook': undoCooking(value);break;
     case 'clear-bought': show({type:'clearBought'});break;
     case 'shop-recipe': show({type:'shopReview',id:value,parent:modal});break;
     case 'pin-recipe': commit({action:'favourite',id:value,enabled:!home.favourites?.[value]},()=>{repaintAfterSheet=true;show()});break;
-    case 'discard-card':closeSheet();break;
+    case 'discard-edits':closeSheet();break;
     case 'show-invite': show({type:'settings',invite:true});break;
     case 'later-invite': snoozeAlerts();break;
     case 'day': viewDay(value);break;
@@ -395,6 +403,7 @@ function submitSheet(form) {
     case 'clearBought': return clearBought();
     case 'shopReview': return submitShop();
     case 'cooking': return submitCooking(fields);
+    case 'undoMeal':return undoCooking(modal.key,true);
     case 'clear': commit({action:'clear',kind:'tasks'}); break;
     case 'editor': {
       const {key,v,cook}=modal;
@@ -563,5 +572,6 @@ render();
 
 enterAlerts();
 openFromURL();
-if(document.querySelector('nav button')&&$('#view').childElementCount)$('#starting')?.remove();
+const firstPanel=screenTab==='Camera'?$('#deco-panel'):$('#view');
+if(document.querySelector('nav button')&&firstPanel.childElementCount)$('#starting')?.remove();
 wake();

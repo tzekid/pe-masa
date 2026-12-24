@@ -427,6 +427,8 @@ function openFromURL(){
       // Shortcuts may pass either an encoded input or the whole Maps URL.
       if(!/^https:\/\//i.test(text))try{text=decodeURIComponent(text)}catch{text=''}
       applyMapText(modal,text.length<=4300?text:'');
+      // A shared link is an unchanged preview until the first manual edit.
+      modal.originalPlace=placeFields(modal);
     }
     return;
   }

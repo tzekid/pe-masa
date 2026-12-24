@@ -201,7 +201,7 @@ function dishNutrition(r){
 function editDish(id,r,index){
   const entry=tasting(id)?modal.entry:null;
   show({type:'dishEdit',id,entry,parent:modal,version:entry?.version||r.version,
-    copy:!entry&&activeCard(id),row:index,dish:structuredClone(r)});
+    copy:!entry&&activeCard(id),row:index,originalDish:JSON.stringify(r),dish:structuredClone(r)});
   if(index!==undefined)sheet.querySelector('[data-prop=amount]').select();
 }
 function dishEditor(){

@@ -43,7 +43,7 @@ static int reconcile(Request *r, J *h) {
         J *v = get(stock, food), *row = get(done, food);
         I held = num(v, "held"), bought = num(v, "bought");
         if (undo) {
-            if (!row)
+            if (!row || (!solo && yes(c, "keepCounts")))
                 continue;
             if (held != num(row, "held") || bought != num(row, "bought") || yes(v, "assumed"))
                 return reject(r, "Quantities changed since cooking. Check groceries before undoing.");

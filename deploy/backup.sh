@@ -16,7 +16,7 @@ bwrap --die-with-parent --unshare-net --unshare-pid --ro-bind /usr /usr \
     -- setpriv --reuid=18942 --regid=18942 --clear-groups --no-new-privs \
     sqlite3 -readonly /data/home.sqlite '.timeout 10000' '.backup /out/home.sqlite'
 mv "$tmp/store/home.sqlite" "$tmp/home.sqlite"
-[[ $(sqlite3 -readonly "$tmp/home.sqlite" 'PRAGMA integrity_check') == ok ]]
+[[ $(sqlite3 "file:$tmp/home.sqlite?immutable=1" 'PRAGMA integrity_check') == ok ]]
 cp config/household.json "$tmp/"
 files=(home.sqlite household.json)
 if [[ -f config/openai.env ]]; then cp config/openai.env "$tmp/";files+=(openai.env);fi

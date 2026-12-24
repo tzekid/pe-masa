@@ -81,7 +81,7 @@ function reconcileInvite(){
     if(asked&&!returning&&Date.now()-asked<7*dayMs)return;
     const offer=$('#device-offer');
     if(!offer)return;
-    offer.innerHTML=btn('show-invite',icon('bell',18)+(needsInstall?'Add pe masă to your Home Screen':'Get notified about your plans'),'plain')+btn('later-invite','Not now','plain');
+    offer.innerHTML=btn('show-invite',icon('bell',18)+(needsInstall?'Add pe masă to your Home Screen':'Get plan alerts'),'plain')+btn('later-invite','Not now','plain');
 
   },Math.max(0,400-(performance.now()-inviteStart)));
 }

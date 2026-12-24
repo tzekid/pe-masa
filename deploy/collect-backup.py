@@ -18,15 +18,28 @@ os.umask(0o077)
 root = Path(__file__).resolve().parent
 archive = root / "Backups"
 pattern = re.compile(r"[0-9]{8}T[0-9]{6}Z\.cms")
-openssl = shutil.which("openssl") or "/opt/homebrew/bin/openssl"
+# launchd may expose only the macOS LibreSSL build, which cannot open these
+# authenticated CMS envelopes. Select a compatible binary explicitly.
+def openssl_path():
+    for path in ("/opt/homebrew/bin/openssl", "/usr/local/bin/openssl", shutil.which("openssl")):
+        if path and os.access(path, os.X_OK):
+            version = subprocess.check_output([path, "version"], text=True, timeout=5)
+            if re.match(r"OpenSSL (?:[3-9]|[1-9]\d+)\.", version):
+                return path
+    raise RuntimeError("Backup verification needs OpenSSL 3 or later")
+
+
+openssl = openssl_path()
 
 
 def verify(bundle: Path, restore: Path | None = None):
     decrypted = subprocess.run(
         [openssl, "cms", "-decrypt", "-binary", "-inform", "DER", "-inkey",
          root / "restore.key", "-recip", root / "backup.crt", "-in", bundle],
-        check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     )
+    if decrypted.returncode:
+        raise ValueError(f"Could not authenticate or decrypt {bundle.name}. Check the archive and restore key.")
     with tempfile.TemporaryDirectory(dir=root) as work:
         fields = {"home.sqlite", "household.json", "openai.env"}
         with tarfile.open(fileobj=io.BytesIO(decrypted.stdout), mode="r:") as tar:
@@ -66,6 +79,7 @@ def collect(host: str):
     if not names:
         raise ValueError("No backup available")
     archive.mkdir(exist_ok=True, mode=0o700)
+    damaged = []
     for name in names:
         target = archive / name
         if target.exists():
@@ -74,8 +88,14 @@ def collect(host: str):
             part = Path(work) / name
             with part.open("xb") as file:
                 subprocess.run(ssh + ["cat " + directory + "/" + name], stdout=file, check=True, timeout=300)
-            verify(part)
+            try:
+                verify(part)
+            except (ValueError, KeyError, TypeError, tarfile.TarError, sqlite3.Error):
+                damaged.append(name)
+                continue
             part.rename(target)
+    if damaged:
+        raise ValueError("Snapshots failed verification: " + ", ".join(damaged))
     verify(archive / names[-1])
     now = dt.datetime.now(dt.timezone.utc)
     latest = dt.datetime.strptime(names[-1], "%Y%m%dT%H%M%SZ.cms").replace(tzinfo=dt.timezone.utc)

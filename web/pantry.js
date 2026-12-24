@@ -7,13 +7,25 @@ function finishLocal(id){
   if(tasting(id)&&draftFor(id)?.state==='ready')return openDraft(id,true);
   closeSheet();
 }
-function reviewCooking(id){
+// A past plan is a question, never evidence that food was used.
+function yesterdayCooking(){
+  return onDay(shift(today(),-1)).map(key=>{
+    const {agreed:a,pending}=thread(key);
+    if(!a||pending||a.cooked||!Object.keys(recipes[a.id]?.needs||{}).some(food=>{
+      const v=stockFor(food);return !v.assumed&&v.held+v.bought>0;
+    }))return '';
+    return btn('yesterday-cooked','Cooked '+esc(recipes[a.id].name)+' yesterday? Check amounts','plain wide',key);
+  }).join('');
+}
+function reviewCooking(id,chosen){
   if(tasting(id)||!Object.keys(recipes[id].needs).length)return finishLocal(id);
   const keys=Object.keys(home.meals).filter(key=>{
     const m=thread(key);
-    return dayOf(key)>=shift(today(),-1)&&m.agreed?.id===id&&!m.agreed.cooked&&!m.pending;
+    const eligible=chosen?key===chosen:dayOf(key)===today()||
+      (['Today','Week'].includes(screenTab)&&activeKey===key);
+    return eligible&&m.agreed?.id===id&&!m.agreed.cooked&&!m.pending;
   }).sort();
-  if(home.shoppingFor?.[id])keys.push('shopping');
+  if(!chosen&&home.shoppingFor?.[id])keys.push('shopping');
   if(!keys.length)return finishLocal(id);
   const key=keys.includes(activeKey)&&screenTab!=='Recipes'?activeKey:keys.find(k=>dayOf(k)===today())||keys[0];
   show({type:'cooking',id,key,keys,parent:modal});
@@ -32,29 +44,36 @@ function cookingReview(){
   return dialogBody('Finish '+esc(recipes[id].name)+'?',meal+
     empty('Check what you used. This removes the dish from your shopping list.'+(rows?' Change the amounts below if needed.':''))+
     rows+(purchases.length?empty('Sync your purchases before updating groceries.'):'')+
-    btn('finish-only','Close recipe and leave groceries unchanged','plain wide'),
+    btn('finish-only','Mark cooked without using stock','plain wide','',purchases.length||waitingReview?'disabled':''),
     footer(rows?'Update groceries':'Mark as cooked',!!purchases.length));
 }
 function cookMessage(action,key){
   const meal=thread(key).agreed;
   return {action,key,id:meal.id,sequence:meal.calendar?.sequence||0};
 }
-function submitCooking(fields){
+function submitCooking(fields,skip=false){
   const {key,id}=modal;
-  const used=Object.fromEntries(Object.keys(recipes[id].needs).map(food=>[food,Number(fields.namedItem(food)?.value||0)]));
+  const used=Object.fromEntries(Object.keys(recipes[id].needs).map(food=>[food,skip?0:Number(fields.namedItem(food)?.value||0)]));
   const solo=key==='shopping';
   const meal=solo?{action:'cook',key,id,sequence:home.shoppingFor[id]}:cookMessage('cook',key);
   commit({...meal,used},()=>{
     const sequence=home.revision;
     finishLocal(id);render();
-    notify('Dish cooked · groceries updated',()=>solo?
+    notify(skip?'Dish cooked · amounts unchanged':'Dish cooked · groceries updated',()=>solo?
       commit({action:'uncook',key,id,sequence},()=>{render();notify('Shopping request and groceries restored')}):
       undoCooking(key));
   });
 }
-function undoCooking(key){
-  if(!thread(key).agreed?.cooked)return;
-  commit(cookMessage('uncook',key),()=>{render();notify('Meal and groceries restored')});
+function undoCooking(key,keepCounts=false){
+  const done=thread(key).agreed?.cooked;
+  if(!done)return;
+  if(!keepCounts&&Object.entries(done).some(([food,row])=>{
+    const v=stockFor(food);
+    return v.held!==row.held||v.bought!==row.bought||v.assumed;
+  }))return show({type:'undoMeal',key});
+  commit({...cookMessage('uncook',key),keepCounts},()=>{
+    render();notify(keepCounts?'Meal restored · current quantities kept':'Meal and groceries restored');
+  });
 }
 function shopActions(id){
   const favourite=!!home.favourites?.[id];
