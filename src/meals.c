@@ -338,7 +338,8 @@ static int house_change(Request *r, J *h) {
     MEMBERS (get(h, "meals"), it, k)
         if (strcmp(as_str(k), oldest) < 0)
             yyjson_mut_obj_iter_remove(&it);
-    RUN("DELETE FROM settings WHERE key='cleared' AND json_extract(value,'$.until')<?", INT(r->now));
+    RUN("DELETE FROM settings WHERE key IN ('cleared','solo-cook') AND json_extract(value,'$.until')<?",
+        INT(r->now));
     if (IS(op, "cook", "uncook"))
         return reconcile(r, h);
     if (IS(op, "favourite", "shop-dish"))

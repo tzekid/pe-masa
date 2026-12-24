@@ -80,7 +80,7 @@ function receive(state){
     }
   }
   if(!working && state.placeRevision!==home.placeRevision && screenTab!=='Places' &&
-     ['meals','stock','tasks','extras','outings','book'].every(k=>JSON.stringify(home[k])===JSON.stringify(state[k]))){
+     ['meals','stock','tasks','extras','outings','book','shoppingFor','favourites','recent'].every(k=>JSON.stringify(home[k])===JSON.stringify(state[k]))){
     deferred=null;applyUpdate(state);if(modal?.type==='updates')show();return;
   }
   if(working || sheet.open || document.activeElement?.matches('input,textarea')){
@@ -161,7 +161,7 @@ function canMerge(change,old,fresh){
     const item=fresh.tasks.find(t=>t.id===change.id);
     return !!item&&item.done===change.expected&&same(item,old.tasks[change.index]);
   }
-  if(['cook','uncook'].includes(change.action))return same(old.stock,fresh.stock)&&same(old.meals[change.key],fresh.meals[change.key]);
+  if(['cook','uncook'].includes(change.action))return change.key!=='shopping'&&same(old.stock,fresh.stock)&&same(old.meals[change.key],fresh.meals[change.key]);
   if(change.key)return same(old.meals[change.key],fresh.meals[change.key])&&same(old.book,fresh.book);
   if(change.action?.startsWith('card.'))return same(old.book,fresh.book)&&same(old.meals,fresh.meals);
   if(change.kind)return same(old[change.kind],fresh[change.kind]);

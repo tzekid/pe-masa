@@ -236,6 +236,17 @@ static void shared_recipe(Phone *x, Phone *y) {
     capture(x, "add-recipe");
     accept_dialog(x);
     see(x, "Add 3 to groceries");
+    click(x, "dialog [data-do=card-edit]");
+    fill(x, "[name=recipeName]", "Extra lemon");
+    fill(x, "[name=ingredients]", "2 lemons");
+    tap(x, "card-remove");
+    click(x, ".inner [data-do=close]");
+    wait_ui(x, "document.querySelector('[name=recipeName]')?.value==='Extra lemon' && "
+               "document.querySelector('[name=ingredients]')?.value==='2 lemons'");
+    tap(x, "close");
+    see(x, "Discard your changes?");
+    tap(x, "discard-card");
+    puts("PASS handwritten edits survive cancellation of recipe removal until explicitly discarded");
     see(y, "Mara added a recipe");
     click(y, "#nudge .live-update");
     see(y, "1 lemon");
@@ -246,7 +257,6 @@ static void shared_recipe(Phone *x, Phone *y) {
     see(y, "Start 8:00");
     tap(y, "close");
     tap(y, "k-hide");
-    tap(x, "close");
     tab(x, "Lists");
     click(x, "[data-do=list][data-value=Groceries]");
     see(x, "200 g spaghetti");

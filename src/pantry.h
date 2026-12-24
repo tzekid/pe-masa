@@ -1,20 +1,37 @@
 #pragma once
 #include "domain.h"
 
-// Completion belongs to one agreement. Quantities and the end of demand
+// Complete one agreement or one shopping request. Quantities and the end of demand
 // must share the same transaction, including when both cooks tap Finish.
 static int reconcile(Request *r, J *h) {
     J *c = r->in, *stock = get(h, "stock");
-    Str key = str(c, "key");
-    if (!slot_key(key) || strcmp(copy_n(key, 10), date_at(r->now, -1)) < 0)
-        return 400;
-    J *m = get(get(h, "meals"), key), *a = get(m, "agreed"), *done = get(a, "cooked");
-    Str id = str(a, "id");
-    bool undo = eq(str(c, "action"), "uncook");
-    if (!a || get(m, "pending") || !eq(str(c, "id"), id) || !!done != undo ||
-        !integer(get(c, "sequence"), num(get(a, "calendar"), "sequence"),
-                 num(get(a, "calendar"), "sequence")))
-        return reject(r, "That meal changed. Check the plan before updating groceries.");
+    Str key = str(c, "key"), id = str(c, "id");
+    bool undo = eq(str(c, "action"), "uncook"), solo = eq(key, "shopping");
+    J *a = NULL, *done = NULL, *requests = get(h, "shoppingFor");
+    if (solo) {
+        // Undo is only for the immediately preceding completion. This also
+        // prevents reviving an old request after an agreement or a recipe edit.
+        if (undo) {
+            QUERY(q, "SELECT value FROM settings WHERE key='solo-cook'");
+            J *last = next(q) ? cj(q, 0) : NULL;
+            if (!last || !eq(str(last, "id"), id) || num(last, "rev") != r->rev - 1 ||
+                num(c, "sequence") != num(last, "rev") || num(last, "actor") != r->actor ||
+                num(last, "until") < r->now || get(requests, id))
+                return reject(r, "Your list changed. Check groceries before adding the dish again.");
+            done = get(last, "used");
+        } else if (!get(requests, id) || !integer(get(c, "sequence"), num(requests, id), num(requests, id)))
+            return reject(r, "That request changed. Check groceries before finishing.");
+    } else {
+        if (!slot_key(key) || strcmp(copy_n(key, 10), date_at(r->now, -1)) < 0)
+            return 400;
+        J *m = get(get(h, "meals"), key);
+        a = get(m, "agreed");
+        done = get(a, "cooked");
+        I seq = num(get(a, "calendar"), "sequence");
+        if (!a || get(m, "pending") || !eq(str(a, "id"), id) || !!done != undo ||
+            !integer(get(c, "sequence"), seq, seq))
+            return reject(r, "That meal changed. Check the plan before updating groceries.");
+    }
     J *dish = card_id(id) ? get(get(h, "book"), id) : get(recipes, id);
     if (!dish)
         return 400;
@@ -48,7 +65,17 @@ static int reconcile(Request *r, J *h) {
                     K("fromShop", N(from_shop))));
         }
     }
-    put(a, "cooked", undo ? NULL : adjustments);
+    if (!solo)
+        put(a, "cooked", undo ? NULL : adjustments);
+    else if (undo) {
+        put(requests, id, N(r->rev));
+        RUN("DELETE FROM settings WHERE key='solo-cook'");
+    } else {
+        del(requests, id);
+        J *last = OBJ(K("id", S(id)), K("rev", N(r->rev)), K("actor", N(r->actor)),
+                      K("until", N(r->now + 30000)), K("used", adjustments));
+        RUN("INSERT OR REPLACE INTO settings VALUES('solo-cook',?)", TXT(json(last)));
+    }
     event(r, "quiet", key, fmt("%s %s cooking", people[r->actor], undo ? "undid" : "finished"),
           str(dish, "name"));
     return 200;

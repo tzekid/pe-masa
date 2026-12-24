@@ -11,7 +11,7 @@ fi
 exec bwrap --die-with-parent --new-session --unshare-pid --unshare-ipc --unshare-uts \
     --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib /lib64 --symlink usr/bin /bin \
     --ro-bind /etc/ca-certificates /etc/ca-certificates --ro-bind /etc/ssl /etc/ssl --ro-bind /etc/hosts /etc/hosts --ro-bind /etc/nsswitch.conf /etc/nsswitch.conf \
-    --ro-bind "$(readlink -f /etc/resolv.conf)" /etc/resolv.conf \
+    --ro-bind "$(readlink -f /etc/resolv.conf)" /etc/resolv.conf --chmod 0755 /etc \
     --dev /dev --proc /proc --tmpfs /tmp --chmod 1777 /tmp \
     --ro-bind "$base/current" /app --ro-bind "$base/config" /config --bind "$base/state" /data \
     --chdir /app --clearenv --setenv PATH /usr/bin --setenv LANG C.UTF-8 --setenv HOME /tmp \

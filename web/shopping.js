@@ -17,7 +17,7 @@ const inCart=key=>purchases.some(p=>p.key===key);
 const extraKey=(item,i)=>'extra:'+(item.id||i);
 function pendingPurchases(){
   const review=changedItems.size?`<div class="stale line" role="status"><span>List changed. Check again: ${esc([...changedItems].join(', '))}</span>${btn('dismiss-changes',icon('close'),'square','','aria-label="Dismiss changes"')}</div>`:'';
-  return review+items('Waiting to sync',purchases.map(p=>`<li class="list-row pending-buy">
+  return review+(purchases.length?empty('Only on this device for now. Keep the list open to share these purchases when you reconnect.'):'')+items('Waiting to sync',purchases.map(p=>`<li class="list-row pending-buy">
     ${icon('clock',18)}<span>${esc(p.label)}</span>${btn('cancel-buy','Undo','plain',p.key,p===sending||p.saved?'disabled':'')}</li>`).join(''));
 }
 function saveCart(){

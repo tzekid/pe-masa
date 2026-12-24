@@ -57,6 +57,7 @@ function cardSheet(){
     `<label class="field"><b class="label">Recipe name</b><input name="recipeName" maxlength="64" required value="${esc(r?.name||'')}" placeholder="Lemon spaghetti"></label>
     <label class="card-duration">Time in minutes <input name="duration" type="number" inputmode="numeric" min="1" max="720" required value="${r?.minutes||''}" placeholder="20"></label>
     <label class="field"><b class="label">Ingredients</b><textarea name="ingredients" rows="4" required placeholder="One per line, including amounts&#10;200 g spaghetti&#10;1 lemon">${esc(r?.ingredients.join('\n')||'')}</textarea></label>
+    <small>These lines stay as written. Add them to groceries from the saved recipe.</small>
     <label class="field"><b class="label">Steps</b><textarea name="directions" rows="5" required placeholder="One step per line">${esc(r?.steps.join('\n')||'')}</textarea></label>
     <small>Start a step with <b>5 min:</b> for a five-minute timer.</small>`+
     (r&&!locked?btn('card-remove','Remove recipe','plain wide',id):''),
@@ -82,7 +83,7 @@ function cardActions(id){
   const missing=missingLines(id);
   const mapped=Object.keys(recipes[id].needs).length;
   const add=missing.length?btn('card-items',icon('bag',18)+'Add '+missing.length+(mapped?' extra':'')+' to groceries','secondary wide',id):!mapped?empty('These ingredients are on your list.'):'';
-  return (mapped?empty('Matched ingredients go on the list when you agree on a meal.'):'')+add+
+  return (mapped?empty('Matched ingredients count automatically when you agree on a meal. Add any extra lines separately.'):'')+add+
     (activeCard(id)?btn('recipe-notes','Note for next time','plain wide',noteKey(id)):'')+
     btn('card-edit',icon('edit',17)+(activeCard(id)?'Save a copy':'Edit recipe'),'plain wide',id)+pictureActions(id);
 }

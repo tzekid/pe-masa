@@ -13,13 +13,14 @@ function reviewCooking(id){
     const m=thread(key);
     return dayOf(key)>=shift(today(),-1)&&m.agreed?.id===id&&!m.agreed.cooked&&!m.pending;
   }).sort();
+  if(home.shoppingFor?.[id])keys.push('shopping');
   if(!keys.length)return finishLocal(id);
   const key=keys.includes(activeKey)&&screenTab!=='Recipes'?activeKey:keys.find(k=>dayOf(k)===today())||keys[0];
   show({type:'cooking',id,key,keys,parent:modal});
 }
 function cookingReview(){
   const {id,key,keys}=modal;
-  const name=k=>stamp(dayOf(k))+' · '+slots[slotOf(k)]+' · '+thread(k).agreed.time;
+  const name=k=>k==='shopping'?'Shopping only · No meal planned':stamp(dayOf(k))+' · '+slots[slotOf(k)]+' · '+thread(k).agreed.time;
   const meal=keys.length>1?group('meal-used','Which meal?',keys.map(k=>[k,name(k)]),key):kicker(name(key));
   const rows=Object.entries(recipes[id].needs).map(([food,need])=>{
     const {held,bought,assumed}=stockFor(food),total=held+bought;
@@ -29,9 +30,9 @@ function cookingReview(){
       '<span><input type="number" inputmode="numeric" name="'+esc(food)+'" min="0" max="'+total+'" value="'+Math.min(need,total)+'" required> '+unit+'</span></label>';
   }).join('');
   return dialogBody('Finish '+esc(recipes[id].name)+'?',meal+
-    empty('This meal will stop adding to your shopping list.'+(rows?' Adjust how much you used from groceries.':''))+
+    empty('Check what you used. This removes the dish from your shopping list.'+(rows?' Change the amounts below if needed.':''))+
     rows+(purchases.length?empty('Sync your purchases before updating groceries.'):'')+
-    btn('finish-only','Finish without updating groceries','plain wide'),
+    btn('finish-only','Close recipe and leave groceries unchanged','plain wide'),
     footer(rows?'Update groceries':'Mark as cooked',!!purchases.length));
 }
 function cookMessage(action,key){
@@ -41,9 +42,14 @@ function cookMessage(action,key){
 function submitCooking(fields){
   const {key,id}=modal;
   const used=Object.fromEntries(Object.keys(recipes[id].needs).map(food=>[food,Number(fields.namedItem(food)?.value||0)]));
-  commit({...cookMessage('cook',key),used},()=>{
+  const solo=key==='shopping';
+  const meal=solo?{action:'cook',key,id,sequence:home.shoppingFor[id]}:cookMessage('cook',key);
+  commit({...meal,used},()=>{
+    const sequence=home.revision;
     finishLocal(id);render();
-    notify('Meal cooked · groceries updated',()=>undoCooking(key));
+    notify('Dish cooked · groceries updated',()=>solo?
+      commit({action:'uncook',key,id,sequence},()=>{render();notify('Shopping request and groceries restored')}):
+      undoCooking(key));
   });
 }
 function undoCooking(key){

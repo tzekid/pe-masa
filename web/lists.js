@@ -278,7 +278,7 @@ function shoppingView(rows,left){
   </div></div>`;
   const emptyList=`<div class="empty-list">${art('market')}
     <h2>${sorted?'All covered':'Your shopping list is empty'}</h2>
-    <p>${sorted?'Nothing left to buy.':'Ingredients appear here when you agree on a recipe.'}</p>
+    <p>${sorted?'Nothing left to buy.':'Add ingredients from Recipes or agree on a meal together.'}</p>
     ${sorted&&!site.rewe?'':sorted?link('https://www.rewe.de/shop/checkout/basket','Open REWE','secondary'):btn('tab',icon('recipes',18)+'Choose a recipe','secondary','Recipes')}
   </div>`;
   const detail=all.length?stockDetail(rows[focusedItem]||all.find(x=>x.left)||all[0]):'';

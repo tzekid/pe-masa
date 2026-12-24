@@ -9,6 +9,19 @@ static void shopping_cycles(void) {
     J *used = obj();
     MEMBERS (get(get(recipes, id), "needs"), it, k)
         put(used, as_str(k), N(eq(as_str(k), "eggs") ? 5 : 0));
+    J *solo = OBJ(K("action", S("cook")), K("key", S("shopping")), K("id", S(id)), K("sequence", N(rev)),
+                  K("used", clone_json(used)));
+    Request one = save(0, clone_json(solo), rev++, 200);
+    CHECK(!get(get(one.out, "shoppingFor"), id) && num(get(get(one.out, "stock"), "eggs"), "bought") == 7);
+    save(1, clone_json(solo), rev, 422);
+    J *restore =
+        OBJ(K("action", S("uncook")), K("key", S("shopping")), K("id", S(id)), K("sequence", N(rev)));
+    save(1, clone_json(restore), rev, 422);
+    Request again = save(0, restore, rev++, 200);
+    CHECK(num(get(again.out, "shoppingFor"), id) == rev &&
+          num(get(get(again.out, "stock"), "eggs"), "held") == 2);
+    save(0, clone_json(solo), rev, 422);
+    puts("PASS shopping-only cooking, owner undo, previous request cannot be reused");
     for (int day = 0; day < 2; ++day) {
         Str key = fmt("%s/2", date_at(ms(), day));
         J *meal = OBJ(K("id", S(id)), K("time", S("19:00")), K("cook", N(2)));
