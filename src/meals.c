@@ -241,6 +241,14 @@ static int list_change(Request *r, J *h) {
         return 400;
     bool task = eq(kind, "tasks");
     J *a = get(h, kind);
+    if (eq(op, "have-ingredients")) {
+        J *meal = get(get(get(h, "meals"), str(c, "meal")), "agreed");
+        if (task || !meal || get(meal, "cooked") || !card_id(str(meal, "id")) ||
+            num(c, "sequence") != num(get(meal, "calendar"), "sequence"))
+            return reject(r, "The recipe changed. Review it in your plans.");
+        put(meal, "listed", B(yes(c, "listed")));
+        return 200;
+    }
     if (eq(op, "add-groceries")) {
         if (task)
             return 400;
@@ -253,7 +261,7 @@ static int list_change(Request *r, J *h) {
             put(meal, "listed", B(true));
         }
         char *raw = own(strdup(str(c, "message"))), *state = NULL;
-        size_t n = 0;
+        size_t n = 0, added = 0;
         Str first = "";
         for (char *s = strtok_r(raw, "\r\n", &state); s; s = strtok_r(NULL, "\r\n", &state)) {
             Str line = trim(s);
@@ -263,8 +271,6 @@ static int list_change(Request *r, J *h) {
                 return reject(r, "Add up to 60 items at once, with up to 500 on the list.");
             if (!text_ok(line, 120))
                 return reject(r, "Keep each item to 120 characters.");
-            if (n == 1)
-                first = line;
             // Reuse a completed line with a fresh identity for this trip.
             J *again = NULL;
             FOREACH (a, it, step, row)
@@ -284,11 +290,16 @@ static int list_change(Request *r, J *h) {
                     OBJ(K("id", S(token())), K("text", S(line)), K("who", N(r->actor)), K("done", B(false)));
                 push(a, again);
             }
+            if (++added == 1)
+                first = line;
             put(again, "recipe", meal ? S(str(meal, "id")) : NULL);
         }
         if (!n)
             return 400;
-        event(r, "quiet", "groceries", fmt("%s added groceries", who), n == 1 ? first : fmt("%zu items", n));
+        if (!added)
+            return reject(r, "Already on your shopping list.");
+        event(r, "quiet", "groceries", fmt("%s added groceries", who),
+              added == 1 ? first : fmt("%zu items", added));
         return 200;
     }
     if (eq(op, "clear") && task) {
@@ -379,7 +390,7 @@ static int list_change(Request *r, J *h) {
         event(r, topic, task ? fmt("task:%s", id) : "groceries", title, detail);
     return 200;
 }
-// A mistaken Yes can be reopened while it is still the latest change.
+// A mistaken Yes can be reopened across unrelated list edits.
 // Restore the proposal, any earlier agreement and the original shopping request.
 // Both cooks see the correction. Never synthesize a reply from the other cook.
 static int reopen_offer(Request *r, J *h) {
@@ -387,7 +398,8 @@ static int reopen_offer(Request *r, J *h) {
     QUERY(q, "SELECT value FROM settings WHERE key='last-yes'");
     J *saved = next(q) ? cj(q, 0) : NULL;
     I batch = num(saved, "batch");
-    if (!saved || batch != r->rev - 1 || num(r->in, "batch") != batch || num(saved, "actor") != r->actor ||
+    I latest = num(saved, "through") ? num(saved, "through") : batch;
+    if (!saved || latest != r->rev - 1 || num(r->in, "batch") != batch || num(saved, "actor") != r->actor ||
         num(saved, "until") < r->now || !eq(key, str(saved, "key")) || strcmp(key, date_at(r->now, 0)) < 0)
         return reject(r, "The plan has moved on. Check it before making a change.");
     J *m = get(get(h, "meals"), key), *a = get(m, "agreed"), *previous = clone_json(get(saved, "previous"));
@@ -435,6 +447,13 @@ static int house_change(Request *r, J *h) {
     RUN("DELETE FROM settings WHERE key IN ('cleared','solo-cook','pantry:0','pantry:1','last-yes') AND "
         "json_extract(value,'$.until')<?",
         INT(r->now));
+    // Advance the receipt only across consecutive independent list edits.
+    // A move that would restore a prior stock check needs stricter isolation.
+    if (IS(op, "stock", "tick", "add-task", "add-groceries") && !get(c, "meal"))
+        RUN("UPDATE settings SET value=json_set(value,'$.through',?) WHERE key='last-yes' "
+            "AND coalesce(json_extract(value,'$.through'),json_extract(value,'$.batch'))=? "
+            "AND (json_extract(value,'$.checks') IS NULL OR ?=1)",
+            INT(r->rev), INT(r->rev - 1), INT(!eq(op, "stock")));
     if (IS(op, "check-stock", "use-stock", "restore-stock"))
         return check_stock(r, h);
     if (IS(op, "cook", "uncook"))
@@ -470,7 +489,7 @@ static int house_change(Request *r, J *h) {
                 K("assumed", B(yes(v, "assumed")))));
         return 200;
     }
-    if (IS(op, "add-task", "add-groceries", "tick", "insert", "delete", "put", "clear"))
+    if (IS(op, "have-ingredients", "add-task", "add-groceries", "tick", "insert", "delete", "put", "clear"))
         return list_change(r, h);
     if (eq(op, "reopen"))
         return reopen_offer(r, h);
@@ -502,17 +521,32 @@ static int house_change(Request *r, J *h) {
         J *checks = obj();
         MEMBERS (get(h, "stock"), it, k) {
             J *check = get(VAL(k), "check");
-            if (eq(str(check, "key"), key)) {
+            if (eq(str(check, "key"), key) || get(get(check, "parts"), key)) {
                 put(checks, as_str(k), clone_json(check));
-                del(VAL(k), "check");
+                remove_check(VAL(k), key);
             }
         }
-        put(saved, "checks", checks);
+        if (yyjson_mut_obj_size(checks))
+            put(saved, "checks", checks);
     }
     int rc = meal_change(r, get(h, "meals"));
     if (rc == 200 && eq(op, "accept")) {
         RUN("INSERT OR REPLACE INTO settings VALUES('last-yes',?)", TXT(json(saved)));
         Str id = str(get(get(get(h, "meals"), str(c, "key")), "agreed"), "id");
+        // Old purchases can belong to a cancelled plan or an undated request.
+        // Confirm their balance when a new meal would rely on them.
+        if (!from && !get(saved, "previous")) {
+            J *recipe = card_id(id) ? get(get(h, "book"), id) : get(recipes, id);
+            Str threshold = date_at(r->now, -3);
+            MEMBERS (get(recipe, "needs"), ingredients, foodKey) {
+                Str food = as_str(foodKey);
+                J *v = get(get(h, "stock"), food);
+                if (num(v, "bought") && !yes(v, "assumed") && !get(v, "check") &&
+                    !IS(food, "seasoning", "oil", "fryingOil", "sunflower", "sumac", "paprika") &&
+                    strcmp(str(v, "counted"), threshold) <= 0)
+                    put(v, "check", OBJ(K("review", B(true)), K("amount", N(0))));
+            }
+        }
         if (get(h, "shoppingFor"))
             del(get(h, "shoppingFor"), id);
         if (!eq(id, "custom")) {

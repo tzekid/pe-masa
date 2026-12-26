@@ -132,8 +132,7 @@ static void move_dinner(void) {
     CHECK(!get(get(get(moved.out, "meals"), today), "agreed") &&
           get(get(get(moved.out, "meals"), next), "agreed"));
     CHECK(yyjson_mut_equals(get(before.out, "stock"), get(moved.out, "stock")));
-    Request back =
-        save(1, OBJ(K("action", S("reopen")), K("batch", N(rev)), K("key", S(next))), rev, 200);
+    Request back = save(1, OBJ(K("action", S("reopen")), K("batch", N(rev)), K("key", S(next))), rev, 200);
     rev++;
     CHECK(get(get(get(back.out, "meals"), today), "agreed") &&
           get(get(get(back.out, "meals"), next), "pending"));
@@ -149,4 +148,37 @@ static void move_dinner(void) {
     CHECK(len(items) == 1 && !yes(at(items, 0), "done") &&
           !eq(str(at(items, 0), "id"), str(at(get(one.out, "extras"), 0), "id")));
     puts("PASS repeated manual item reopens once with a new shopping identity");
+}
+
+static void overlapping_checks(void) {
+    I rev = version(0, NULL);
+    J *meals = obj(), *eggs = OBJ(K("held", N(0)), K("bought", N(10)));
+    J *home = OBJ(K("meals", meals), K("stock", OBJ(K("eggs", eggs))), K("tasks", arr()), K("extras", arr()));
+    Str today = date_at(ms(), 0), key = fmt("%s/2", today), yesterday = fmt("%s/2", date_at(ms(), -1));
+    for (int day = -2; day < 0; day++) {
+        J *meal = OBJ(K("id", S("menemen-5")), K("time", S("19:00")), K("cook", N(0)),
+                      K("calendar", OBJ(K("sequence", N(rev + day)))));
+        put(meals, fmt("%s/2", date_at(ms(), day)), OBJ(K("agreed", meal), K("chat", arr())));
+    }
+    J *offer = OBJ(K("id", S("menemen-5")), K("time", S("19:00")), K("by", N(0)), K("cook", N(0)),
+                   K("from", OBJ(K("key", S(yesterday)), K("sequence", N(rev - 1)))));
+    put(meals, key, OBJ(K("pending", offer), K("chat", arr())));
+    CHECK(RUN("UPDATE household SET data=? WHERE id=1", TXT(json(home))) == 1);
+    Request accepted = save(1, choice(key), rev++, 200);
+    J *check = get(get(get(accepted.out, "stock"), "eggs"), "check");
+    CHECK(num(check, "amount") == 5 && eq(str(check, "key"), fmt("%s/2", date_at(ms(), -2))));
+    J *undo = OBJ(K("action", S("reopen")), K("batch", N(rev)), K("key", S(key)));
+    save(0, OBJ(K("action", S("add-groceries")), K("kind", S("extras")), K("message", S("Coffee"))), rev++,
+         200);
+    Request restored = save(1, undo, rev++, 200);
+    CHECK(num(get(get(get(restored.out, "stock"), "eggs"), "check"), "amount") == 10 &&
+          len(get(restored.out, "extras")) == 1);
+    Request skipped = save(0,
+                           OBJ(K("action", S("check-stock")), K("meal", S(yesterday)), K("day", S(today)),
+                               K("used", OBJ(K("eggs", N(0))))),
+                           rev++, 200);
+    eggs = get(get(skipped.out, "stock"), "eggs");
+    CHECK(num(get(eggs, "check"), "amount") == 5 && num(eggs, "bought") == 10);
+    puts("PASS separate missed dinners, overnight move removes only its own share, undo survives partner "
+         "shopping");
 }

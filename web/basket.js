@@ -31,10 +31,10 @@ function matchesForList(){
     g.inputs.push({index,label,choices,search});
     groups.set(picked,g);
   }
-  for(const row of Object.values(groceries()))if(row.left){
+  for(const row of Object.values(groceries()))if(row.left&&!purchases.some(p=>p.key===row.id)){
     line(quantity(row.id,row.left),Object.hasOwn(products,row.id)?[row.id]:[],row.left,row.id==='eggs'?'eggs':row.id==='lemon'?'piece':'g','r-'+row.id,foods[row.id]);
   }
-  const manual=home.extras.filter(x=>!x.done);
+  const manual=home.extras.filter((x,i)=>!x.done&&!purchases.some(p=>p.key===extraKey(x,i)));
   manual.forEach((item,index)=>{
     const dm=manualMatch(item.text);
     const match=modal.model?.items?.find(i=>i.input===index);
@@ -74,8 +74,9 @@ function basketSheet(){
   const match=status==='idle'&&site.matching?
     btn('match-products','Suggest matches','secondary wide')+empty('Share unchecked list items with the external matcher to find REWE products.'):'';
   const possible=mayNeed(groceries());
+  const waiting=purchases.length?empty('Only confirmed items still to buy are shown. Check waiting purchases in Groceries.'):'';
   const check=possible.length?empty('Check at home first. You may also need '+esc(possible.join(', '))+'.'):'';
-  return dialogBody('Shop at REWE',check+empty('Check pack sizes and add products at REWE.')+summary+match+
+  return dialogBody('Shop at REWE',waiting+check+empty('Check pack sizes and add products at REWE.')+summary+match+
     (choices?panelHead('Choose a product')+choices:'')+
     (ready?panelHead('Suggested products','<small id="packCount">'+openedLabel(result)+'</small>')+ready:'')+
     empty('Links don’t check items off.')+(action?'<details class="remote-shop" '+(modal.summary?'open':'')+'><summary>Shopping on your Mac</summary>'+action+'</details>':''),
@@ -96,7 +97,7 @@ function openBasket(){
   if(!site.rewe)return;
   $('#nudge').replaceChildren();
   show({type:'basket',picks:{},model:null,opened:new Set()});
-  if(site.matching)loadBasket(false);
+  if(site.matching&&!purchases.length)loadBasket(false);
 }
 function loadBasket(start){
   const current=modal;

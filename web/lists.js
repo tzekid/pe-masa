@@ -118,8 +118,14 @@ function listInput(field){
 }
 function submitQuick(form){
   const {kind}=form.dataset,task=kind==='tasks';
-  const lines=linesOf(form.elements.quick.value);
-  if(!lines.length)return;
+  const unique=new Set(task?[]:home.extras.filter(x=>!x.done).map(x=>x.text.toLocaleLowerCase()));
+  const lines=linesOf(form.elements.quick.value).filter(x=>{
+    if(task)return true;
+    const k=x.toLocaleLowerCase();
+    if(unique.has(k))return false;
+    unique.add(k);return true;
+  });
+  if(!lines.length)return notify('Already on your shopping list.');
   if(lines.length>60||lines.some(s=>[...s].length>120)||lines.length+home[kind].length>500){
     notify(lines.length+home[kind].length>500?(!task&&home.extras.some(x=>x.done)?'500 items on this list. Clear bought items to make room.':'This list holds up to 500 items.'):'Use up to 60 lines with 120 characters each.');return;
   }
@@ -189,6 +195,11 @@ function taskMark(item,i,action='tick'){
   return btn(action,'<span>'+icon('clock',16)+'</span>','tick saving',i,
     'role="checkbox" disabled aria-busy="true" aria-checked="'+!item.done+'" aria-label="'+esc(label)+'"');
 }
+function retryTask(id){
+  const job=taskProblems.get(id);
+  if(!job||job.changed)return;
+  taskProblems.delete(id);taskWrites.set(id,job);paintTasks();drainTasks();
+}
 function taskIssues(){
   return [...taskProblems.entries()].map(([id,p])=>'<div class="stale line" role="status"><span>'+esc(p.text)+
     (p.changed?' changed. Check the latest list.':' · Save unconfirmed.')+'</span>'+
@@ -239,7 +250,11 @@ async function drainTasks(){
       if(!saved)taskProblems.set(id,{...job,changed});
       paintTasks();
       if(sheet.open||working)continue;
-      if(!saved){notify(changed?'A task changed. Check Tasks.':'Couldn’t confirm a task. Retry in Tasks.');continue}
+      if(!saved){
+        if(changed)notify('A task changed. Check Tasks.');
+        else notify('Task save unconfirmed',()=>retryTask(id),'Retry',true);
+        continue;
+      }
       if(!taskWrites.size&&!taskProblems.size)notify(job.repeat?'Next · '+planDate(saved.due):job.done?'Reopened':'Task complete',job.withUndo?()=>{
         const i=home.tasks.findIndex(t=>t.id===id);
         if(!sameTask(home.tasks[i],saved)||home.tasks[i].done!==saved.done){notify('That task has changed.');return}
@@ -271,8 +286,8 @@ function shoppingGroups(all){
   home.extras.forEach((item,i)=>{if(!item.done&&!inCart(extraKey(item,i)))put(manualMatch(item.text).choices,manualRow(item,i,'extras'))});
   return groups.map((group,i)=>items(aisles[i]?.[0]||'Other items',group.join(''))).join('');
 }
-function completed(title,count,html){
-  return count?`<details class="completed"><summary>${title} · ${count}</summary><ul>${html}</ul></details>`:'';
+function completed(title,count,html,open=false){
+  return count?`<details class="completed" ${open?'open':''}><summary>${title} · ${count}</summary><ul>${html}</ul></details>`:'';
 }
 function handwrittenItems(){
   return days.flatMap(onDay).map(key=>{
@@ -281,7 +296,7 @@ function handwrittenItems(){
     const lines=missingLines(a.id);
     if(!lines.length)return '';
     return '<div class="check-purchase"><b>'+esc(mealName(a))+' · '+dayName(dayOf(key))+'</b><p>'+
-      esc(lines.join(' · '))+'</p>'+btn('list-lines','Add '+lines.length+' to groceries','secondary',key)+'</div>';
+      esc(lines.join(' · '))+'</p>'+btn('list-lines','Add '+lines.length+' to groceries','secondary',key)+btn('have-lines','Have everything','plain',key)+'</div>';
   }).join('');
 }
 function shoppingView(rows,left){
@@ -293,16 +308,17 @@ function shoppingView(rows,left){
   const changes=days.flatMap(onDay).filter(k=>thread(k).pending&&(thread(k).agreed||thread(k).pending.from));
   const pending=changes.map(k=>btn('open','<span>Proposed for '+soon(dayOf(k))+' · '+esc(mealName(thread(k).pending))+'<small>Groceries stay the same until you agree.</small></span>'+icon('right',16),'pending-plan',k)).join('');
   const handwritten=handwrittenItems();
+  const leftovers=covered.length&&!all.some(x=>x.need);
   const sorted=!!(all.length||home.extras.length),check=stockPrompt();
   const copyOnly=left===0&&check&&mayNeed(rows).length?btn('copy',icon('copy',17)+'Copy amounts to check','plain wide'):'';
   const controls=`<div class="to-shop"><div class="line">
     ${navigator.share?btn('share-list',icon('share',18)+'Share list',site.rewe?'plain':'secondary')+btn('copy',icon('copy',17),'plain square','','aria-label="Copy remaining groceries"'):btn('copy',icon('copy',17)+'Copy remaining','plain')}
-    ${site.rewe?btn('basket',icon('bag',18)+'Shop at REWE','secondary','',purchases.length?'disabled':''):''}
+    ${site.rewe?btn('basket',icon('bag',18)+'Shop at REWE','secondary'):''}
   </div></div>`;
   const emptyList=`<div class="empty-list">${art('market')}
-    <h2>${sorted?'All covered':'Your shopping list is empty'}</h2>
-    <p>${sorted?'Nothing left to buy.':'Add ingredients from Recipes or agree on a meal together.'}</p>
-    ${sorted&&!site.rewe?'':sorted?link('https://www.rewe.de/shop/checkout/basket','Open REWE','secondary'):btn('tab',icon('recipes',18)+'Choose a recipe','secondary','Recipes')}
+    <h2>${leftovers?'Nothing on the list':sorted?'All covered':'Your shopping list is empty'}</h2>
+    <p>${leftovers?'Your saved amounts are below. Tap an ingredient to change what’s left.':sorted?'Nothing left to buy.':'Add ingredients from Recipes or agree on a meal together.'}</p>
+    ${leftovers?'':sorted&&!site.rewe?'':sorted?link('https://www.rewe.de/shop/checkout/basket','Open REWE','secondary'):btn('tab',icon('recipes',18)+'Choose a recipe','secondary','Recipes')}
   </div>`;
   const detail=all.length?stockDetail(rows[focusedItem]||all.find(x=>x.left)||all[0]):'';
   return `<div class="list-layout ${detail?'has-detail':''}">
@@ -315,7 +331,7 @@ function shoppingView(rows,left){
       ${left?controls+shoppingGroups(all):purchases.length||check||handwritten?'':emptyList}
       ${pendingPurchases()}
       ${Object.keys(home.shoppingFor||{}).map(id=>btn('shop-recipe',esc(recipes[id].name)+' · Remove request','plain wide',id)).join('')}
-      ${completed('Covered & extra',covered.length,covered.map(groceryRow).join(''))}
+      ${completed('Covered & extra',covered.length,covered.map(groceryRow).join(''),!!leftovers&&!left)}
       ${completed('Bought extras',done,extra)}
       ${done?btn('clear-bought','Clear bought extras ('+done+')','plain wide','',''+(purchases.length?'disabled':'')):''}
       ${basics?'<details class="basic"><summary>Pantry basics · assumed at home</summary><ul>'+basics+'</ul></details>':''}

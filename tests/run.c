@@ -510,6 +510,7 @@ int main(int argc, char **argv) {
     shopping_cycles();
     pantry_rollover();
     move_dinner();
+    overlapping_checks();
     CHECK(!mem.bad);
     join_basket();
     close_db(db);

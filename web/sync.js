@@ -172,7 +172,7 @@ function canMerge(change,old,fresh){
     const item=fresh.tasks.find(t=>t.id===change.id);
     return !!item&&item.done===change.expected&&same(item,old.tasks[change.index]);
   }
-  if(change.action==='restore-stock')return true;
+  if(['restore-stock','reopen'].includes(change.action))return true;
   if(['check-stock','use-stock'].includes(change.action))return same(old.stock,fresh.stock)&&old.stockDay===fresh.stockDay&&same(old.book,fresh.book);
   if(['cook','uncook'].includes(change.action))return change.key!=='shopping'&&same(old.stock,fresh.stock)&&same(old.meals[change.key],fresh.meals[change.key]);
   if(change.action==='favourite')return same(old.book,fresh.book)&&same(old.favourites,fresh.favourites);

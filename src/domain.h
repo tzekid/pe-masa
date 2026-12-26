@@ -98,7 +98,50 @@ static J *places(void) {
     }
     return OBJ(K("items", a), K("rev", N(rev)));
 }
-// Keep one question per ingredient, even after the plan and its chat expire.
+// Show one total per ingredient, but keep recent dinners separate. A skipped
+// or rescheduled dinner must not spend what belongs to another. At most seven
+// named meals and a single older balance survive per food.
+static J *check_parts(J *check) {
+    J *parts = clone_json(get(check, "parts"));
+    if (parts)
+        return parts;
+    parts = obj();
+    if (check && !yes(check, "review")) {
+        Str key = str(check, "key");
+        put(parts, *key ? key : "earlier",
+            OBJ(K("dish", S(str(check, "dish"))), K("amount", N(num(check, "amount")))));
+    }
+    return parts;
+}
+static void set_check(J *v, J *parts, I limit) {
+    I total = 0;
+    Str key = "", oldest = "";
+    MEMBERS (parts, it, k) {
+        key = as_str(k);
+        if (!eq(key, "earlier") && (!*oldest || strcmp(key, oldest) < 0))
+            oldest = key;
+        total += num(VAL(k), "amount");
+    }
+    if (!total || !limit) {
+        del(v, "check");
+        return;
+    }
+    if (yyjson_mut_obj_size(parts) > (get(parts, "earlier") ? 8 : 7)) {
+        I amount = num(get(parts, "earlier"), "amount") + num(get(parts, oldest), "amount");
+        del(parts, oldest);
+        put(parts, "earlier", OBJ(K("amount", N(amount))));
+    }
+    if (yyjson_mut_obj_size(parts) > 1 || eq(key, "earlier"))
+        key = "";
+    put(v, "check",
+        OBJ(K("key", S(key)), K("dish", S(str(get(parts, key), "dish"))),
+            K("amount", N(total < limit ? total : limit)), K("parts", parts)));
+}
+static void remove_check(J *v, Str key) {
+    J *check = get(v, "check"), *parts = check_parts(check);
+    del(parts, key);
+    set_check(v, parts, num(check, "amount"));
+}
 // Reads project the same state as the next write. Time never spends groceries.
 static void stock_questions(J *h, I now) {
     Str today = date_at(now, 0), week = date_at(now, -7);
@@ -121,13 +164,15 @@ static void stock_questions(J *h, I now) {
                 continue;
             }
             J *v = get(get(h, "stock"), as_str(f)), *old = get(v, "check");
-            I available = num(v, "held") + num(v, "bought"),
-              planned = num(old, "amount") + yyjson_mut_get_sint(VAL(f));
-            if (!available || !planned || yes(v, "assumed"))
+            I available = num(v, "held") + num(v, "bought"), amount = yyjson_mut_get_sint(VAL(f));
+            if (!available || !amount || yes(v, "assumed"))
                 continue;
-            put(v, "check",
-                OBJ(K("key", S(old ? "" : key)), K("dish", S(old ? "" : str(dish, "name"))),
-                    K("amount", N(planned < available ? planned : available))));
+            J *parts = check_parts(old);
+            put(parts, key,
+                OBJ(K("dish", S(str(dish, "name"))),
+                    K("amount", N(amount < available ? amount : available))));
+            I cap = num(old, "amount") + amount;
+            set_check(v, parts, cap < available ? cap : available);
         }
     }
     // A planning week is a reminder, never a claim about freshness. Only

@@ -25,10 +25,12 @@ function purchaseIssues(){
 
   const conflicts=purchases.filter(p=>p.review).map(p=>{
     const row=stockFor(p.key),amount=p.need-p.held-p.bought,added=row.bought+amount;
+    const empty=!row.assumed&&!row.held&&!row.bought;
     return '<div class="check-purchase"><b>'+esc(p.label)+'</b><p>The list changed. '+
+      (empty?'Did you buy this?':
       (row.assumed?'This is a pantry basic.': 'Already recorded: '+esc(quantity(p.key,row.held+row.bought))+'.')+
-      ' Did you buy more?</p><div>'+btn('add-buy','Add '+esc(units(p.key,amount)||'purchase'),'secondary',p.key,added>99999?'disabled':'')+
-      btn('cancel-buy','Keep current amount','plain',p.key)+'</div></div>';
+      ' Did you buy more?')+'</p><div>'+btn('add-buy','Add '+esc(units(p.key,amount)||'purchase'),'secondary',p.key,added>99999?'disabled':'')+
+      btn('cancel-buy',empty?'No, skip it':'Keep current amount','plain',p.key)+'</div></div>';
   }).join('');
   return review+conflicts;
 }

@@ -11,12 +11,29 @@ function finishLocal(id){
 function stockChecks(){
   return Object.keys(foods).filter(id=>stockFor(id).check);
 }
-function checkContext(ids){
-  if(ids.some(id=>stockFor(id).check.review))return 'Saved amounts';
-  const firstCheck=stockFor(ids[0]).check;
-  if(!firstCheck.key||ids.some(id=>stockFor(id).check.key!==firstCheck.key))return 'Recent meals';
-  const date=dayOf(firstCheck.key);
-  return (date===shift(first,-1)?'Yesterday':stamp(date))+' · '+esc(firstCheck.dish);
+function mealChecks(){
+  const groups=new Map();
+  for(const id of stockChecks()){
+    const check=stockFor(id).check;
+    const parts=check.parts||{[check.review?'inventory':check.key||'earlier']:check};
+    for(const [key,part] of Object.entries(parts)){
+      if(!groups.has(key))groups.set(key,{key,dish:part.dish,ids:[]});
+      groups.get(key).ids.push(id);
+    }
+  }
+  return [...groups.values()].sort((a,b)=>a.key.localeCompare(b.key));
+}
+function checkContext(group){
+  if(group.key==='inventory')return 'Saved amounts';
+  if(group.key==='earlier')return 'Earlier meals';
+  const date=dayOf(group.key);
+  return (date===shift(first,-1)?'Yesterday':stamp(date))+' · '+esc(group.dish);
+}
+function openStockReview(key){
+  const groups=mealChecks();
+  const group=groups.find(g=>g.key===key)||(groups.length===1?groups[0]:null);
+  if(!groups.length)return;
+  show({type:'stockReview',groups,group,ids:group?.ids});
 }
 // The normal list contains definite shortages. Show the difference if all
 // the uncertain amounts were used, without committing either scenario.
@@ -35,36 +52,65 @@ function shoppingText(){
 function stockPrompt(compact=false){
   const ids=stockChecks();
   if(!ids.length)return '';
+  const groups=mealChecks();
+  const title=groups.length===1?checkContext(groups[0]):groups.length+' checks · '+groups.slice(0,2).map(g=>esc(g.dish)||checkContext(g)).join(', ');
   const count=ids.length===1?'1 ingredient':ids.length+' ingredients';
   const names=ids.slice(0,2).map(id=>esc(foods[id])).join(', ')+(ids.length>2?' + '+(ids.length-2)+' more':'');
   const possible=compact?[]:mayNeed(groceries());
   const hint=possible.length?'You may need'+
     '<span class="check-amounts">'+possible.map(x=>'<span>'+esc(x)+'</span>').join('')+'</span>':names;
-  return btn('check-stock',icon('bag',21)+'<span><small>'+checkContext(ids)+'</small><b>Check '+count+'</b>'+
+  return btn('check-stock',icon('bag',21)+'<span><small>'+title+'</small><b>Check '+count+'</b>'+
     (compact?'':'<span>'+hint+'</span>')+'</span>'+icon('right',18),'stock-prompt'+(compact?' compact-check':''));
 }
 function onHand(id){
   const s=stockFor(id);
   return s.assumed?0:s.held+s.bought;
 }
+function seasoningField(){
+  return '<label class="line stock-field"><span>'+esc(foods.seasoning)+'<small>Still have some</small></span><input type="checkbox" name="seasoning" checked></label>';
+}
 function stockReview(){
-  const {id,ids}=modal;
-  const review=!id&&ids.some(food=>stockFor(food).check.review);
+  const {id,ids,groups,group}=modal;
+  if(!id&&!group){
+    return dialogBody('Which meal?',empty('Check one at a time. The others will stay here.')+
+      groups.map(g=>btn('check-stock','<span>'+checkContext(g)+'<small>'+g.ids.map(k=>esc(foods[k])).join(', ')+'</small></span>'+icon('right',16),'pending-plan',g.key)).join(''));
+  }
+  const inventory=group?.key==='inventory';
   const rows=ids.map(food=>{
     const total=onHand(food);
-    const count=Math.min(total,id?recipes[id].needs[food]:stockFor(food).check.amount);
+    if(food==='seasoning')return seasoningField();
+    const check=stockFor(food).check;
+    const amount=id?recipes[id].needs[food]:check.parts?.[group.key]?.amount??check.amount;
+    const count=inventory?0:Math.min(total,id?amount:Math.min(check.amount,amount));
     const suffix=units(food,1).endsWith(' g')?' g':'';
-    return '<label class="line stock-field"><span>'+esc(foods[food])+'<small>'+total+suffix+' recorded · <output>'+ (total-count)+suffix+' left</output></small></span>'+
-      '<span><input type="number" inputmode="numeric" name="'+food+'" aria-label="'+esc(foods[food])+' used'+(suffix?' in grams':'')+'" min="0" max="'+total+'" value="'+count+'" data-unit="'+suffix+'" required> '+suffix+'</span></label>';
+    const name=esc(foods[food]),shown=total+suffix;
+    const sub=inventory?'Last count · '+shown:shown+' recorded · <output>'+ (total-count)+suffix+' left</output>';
+    const input='<input type="number" inputmode="numeric" name="'+food+'" aria-label="'+name+(inventory?' left':' used')+(suffix?' in grams':'')+'" min="0" max="'+total+'" value="'+count+'" '+(inventory?'data-left':'data-unit="'+suffix+'"')+' required>';
+    if(inventory)return '<div class="line stock-field"><span>'+name+'<small>'+sub+'</small>'+
+      btn('still-have','Keep '+shown,'plain',food)+'</span><span>'+input+suffix+'</span></div>';
+    return '<label class="line stock-field"><span>'+name+'<small>'+sub+'</small></span><span>'+input+suffix+'</span></label>';
   }).join('');
-  return dialogBody('What did you use?',kicker(id?esc(recipes[id].name):checkContext(ids))+
-    empty(review?'Some counts are a week old or undated. Enter what you used since the last count. Keep the amounts if nothing changed.':'These are the planned amounts. Adjust what you used, or keep everything if you skipped the meal.')+
-    rows+(purchases.length?empty('Sync your purchases before updating groceries.'):'')+
-    btn('keep-stock',id?'Finish without changing groceries':'Nothing used · keep everything','plain wide','',!id&&purchases.length?'disabled':''),
-    footer('Update groceries',!!purchases.length));
+  const text=inventory?'Tap Keep or enter what’s left. Leave zero for anything you used up.':
+    'Adjust what you used. If you skipped the meal, keep everything.';
+  const keep=id?'Finish without changing groceries':inventory?'Keep all saved amounts':'Nothing used · keep everything';
+  return dialogBody(inventory?'How much is left?':'What did you use?',kicker(id?esc(recipes[id].name):checkContext(group))+
+    empty(text)+rows+(purchases.length?empty('Sync your purchases before updating groceries.'):'')+
+    btn('keep-stock',keep,'plain wide','',!id&&purchases.length?'disabled':''),
+    footer(inventory?'Mark all used up':'Update groceries',!!purchases.length),groups?.length>1?'check-stock':'');
+}
+function usedAmount(fields,food){
+  const input=fields?.namedItem(food);
+  if(!input)return 0;
+  if(food==='seasoning')return input.checked?0:onHand(food);
+  return input.hasAttribute('data-left')?onHand(food)-Number(input.value):Number(input.value);
 }
 document.addEventListener('input',e=>{
   const field=e.target;
+  if(field.matches('.stock-field input[data-left]')){
+    const form=field.form;
+    const empty=[...form.querySelectorAll('[data-left]')].every(input=>input.valueAsNumber===0);
+    form.querySelector('.foot .primary').textContent=empty?'Mark all used up':'Save amounts left';
+  }
   if(!field.matches('.stock-field input[data-unit]'))return;
   const left=field.max-field.valueAsNumber;
   field.closest('label').querySelector('output').textContent=field.validity.valid?left+field.dataset.unit+' left':'Check amount';
@@ -74,9 +120,9 @@ function saveStockReview(fields){
   const {id,ids}=modal;
   if(id&&!fields)return finishLocal(id);
   if(purchases.length)return;
-  const used=Object.fromEntries(ids.map(food=>[food,fields?Number(fields.namedItem(food).value):0]));
+  const used=Object.fromEntries(ids.map(food=>[food,usedAmount(fields,food)]));
   const action=id?'use-stock':'check-stock';
-  commit({action,id,used,day:home.stockDay},()=>{
+  commit({action,id,used,meal:modal.group?.key,day:home.stockDay},()=>{
     const batch=home.revision;
     if(id)finishLocal(id);
     render();
@@ -109,6 +155,7 @@ function cookingReview(){
   const rows=Object.entries(recipes[id].needs).map(([food,need])=>{
     const {held,bought,assumed}=stockFor(food),total=held+bought;
     if(assumed)return '';
+    if(food==='seasoning')return total?seasoningField():'';
     const unit=['eggs','lemon','seasoning'].includes(food)?'':' g';
     return '<label class="line stock-field"><span>'+esc(foods[food])+'<small>'+total+unit+' on hand</small></span>'+
       '<span><input type="number" inputmode="numeric" name="'+esc(food)+'" min="0" max="'+total+'" value="'+Math.min(need,total)+'" required> '+unit+'</span></label>';
@@ -125,7 +172,7 @@ function cookMessage(action,key){
 }
 function submitCooking(fields,skip=false){
   const {key,id}=modal;
-  const used=Object.fromEntries(Object.keys(recipes[id].needs).map(food=>[food,skip?0:Number(fields.namedItem(food)?.value||0)]));
+  const used=Object.fromEntries(Object.keys(recipes[id].needs).map(food=>[food,skip?0:usedAmount(fields,food)]));
   const solo=key==='shopping';
   const meal=solo?{action:'cook',key,id,sequence:home.shoppingFor[id]}:cookMessage('cook',key);
   commit({...meal,used},()=>{

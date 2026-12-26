@@ -125,7 +125,7 @@ function decision(action,key=activeKey,proposal) {
       const batch=home.revision;
       notify(slots[slotOf(key)]+' agreed',()=>commit({action:'reopen',key,batch},()=>{
         delta='';render();notify('Suggestion reopened for both of you');
-      }));
+      }),'Undo',true);
     }else if(action==='cancel'&&prior)notify(slots[slotOf(key)]+' cancelled',()=>{
       if(selected(thread(key))||!days.includes(dayOf(key)))return notify('Check the latest plan.');
       show({type:'editor',mode:'edit',key,name:prior.name||'',v:variant(prior.id),time:prior.time,cook:prior.cook});
@@ -254,7 +254,13 @@ function handle(action,value,anchor,rev) {
     case 'tab': if(value==='Places')book.focus=''; if(value==='Lists')listTab=purchases.length?'Groceries':preferredList(); go(value); break;
     case 'meal-used': modal.key=value;show();break;
     case 'finish-only': if(!waitingReview&&!purchases.length)submitCooking(null,true);break;
-    case 'check-stock':return show({type:'stockReview',ids:stockChecks()});
+    case 'check-stock':return openStockReview(value);
+    case 'still-have': {
+      const field=$('#dialogForm').elements.namedItem(value);
+      field.value=field.max;
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      break;
+    }
     case 'keep-stock':return saveStockReview(null);
     case 'cooked-now':
       if(kitchen.timers.some(t=>t.id===value))return notify('Stop or dismiss the recipe timer first.');
@@ -286,7 +292,7 @@ function handle(action,value,anchor,rev) {
       const current=modal;
       closeSheet();flush();
       if(current?.type==='basket')openBasket();
-      else if(current?.type==='stockReview'&&!current.id&&stockChecks().length)show({type:'stockReview',ids:stockChecks()});
+      else if(current?.type==='stockReview'&&!current.id&&stockChecks().length)openStockReview();
       else if(current?.type==='editor'&&days.includes(dayOf(current.key)))openMealKey(current.key);
       break;
     }
@@ -336,11 +342,7 @@ function handle(action,value,anchor,rev) {
     case 'assign': case 'deadline': setTaskOption(action,value);break;
     case 'edit-due':editDue(value);break;
     case 'add-for-day':show({type:'manual',kind:'tasks',index:null,who:home.actor,due:value,text:'',parent:modal});break;
-    case 'task-retry': {
-      const job=taskProblems.get(value);
-      if(job){taskProblems.delete(value);taskWrites.set(value,job);paintTasks();drainTasks()}
-      break;
-    }
+    case 'task-retry':notify();retryTask(value);break;
     case 'task-dismiss':taskProblems.delete(value);paintTasks();break;
     case 'repeat-task':modal.repeat=value;show();break;
     case 'task-tick':tickTask(Number(value));break;
@@ -360,6 +362,12 @@ function handle(action,value,anchor,rev) {
     }
     case 'stock': editStock(value); break;
     case 'season': modal.season=value; show(); break;
+    case 'have-lines': {
+      const change={action:'have-ingredients',kind:'extras',meal:value,sequence:thread(value).agreed.calendar.sequence};
+      return commit({...change,listed:true},()=>{
+        render();notify('Ingredients already at home',()=>commit({...change,listed:false}),'Undo',true);
+      });
+    }
     case 'list-lines':
       return addRecipeLines(thread(value).agreed.id,value,()=>{render();notify('Added recipe ingredients')});
     case 'stock-empty': {

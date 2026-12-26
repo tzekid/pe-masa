@@ -1056,3 +1056,6 @@ body.keyboard-open .foot:has([data-do=draft-publish]){display:none}
 .stale.line{flex-wrap:wrap;gap:4px 8px}
 .stale.line>span{flex:1 1 130px}
 .stale.line button{min-height:44px;min-width:44px}
+
+.stock-field input[type=checkbox]{width:26px;height:26px;accent-color:var(--berry);margin:9px}
+.stock-field [data-do=still-have]{min-height:44px;padding-left:0}
