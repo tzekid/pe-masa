@@ -127,7 +127,7 @@ function dinnerTotals(form){
     extraUsed[food]=n-earlier;
   }
   const confirm=newer.length>0&&!errors.length;
-  if(confirm&&!form.elements.includeNewer.checked)errors.push(...earlierCounts,'Adjust the meals or confirm below.');
+  if(confirm&&!form.elements.includeNewer.checked)errors.push(...earlierCounts,'This may use newer purchases. Adjust or confirm below.');
   return {used,cooked,extraUsed,errors,confirm,newer};
 }
 function previewDinners(keepChoice=false){
@@ -135,7 +135,7 @@ function previewDinners(keepChoice=false){
   if(!keepChoice)choice.checked=false;
   const {used,cooked,errors,confirm,newer}=dinnerTotals(form);
   choice.closest('label').hidden=!confirm;
-  if(confirm)$('#newerAmount').textContent='Use '+newer.join(', ')+' from newer purchases';
+  if(confirm)$('#newerAmount').textContent='Use '+newer.join(', ')+' more than estimated';
   modal.skipped=modal.groups.filter((g,i)=>!form.elements.namedItem('meal'+i).checked).map(g=>g.key);
   const items=Object.entries(used).filter(([,n])=>n).map(([id,n])=>quantity(id,n)+(id==='seasoning'?' (used up)':''));
   $('#dinnerPreview').textContent=errors.length?errors.join(' '):items.length?'Using '+items.join(', '):'All amounts stay the same.';
