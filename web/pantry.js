@@ -85,10 +85,10 @@ function reviewBalance(id){
 function seasoningField(have=true){
   return '<label class="line stock-field"><span>'+esc(foods.seasoning)+'<small>Still have some</small></span><input type="checkbox" name="seasoning" '+(have?'checked':'')+'></label>';
 }
-// Estimates stop at the old balance. Only an explicit increase can
-// spend more, and the two meals together must fit the recorded total.
+// Estimates stop at the old balance. When the original portions already
+// exceeded it, ask before an edited total draws on newer purchases.
 function dinnerTotals(form){
-  const used={},increase={},extraUsed={},errors=[];
+  const used={},planned={},changed={},extraUsed={},errors=[],earlierCounts=[],newer=[];
   let cooked=0;
   for(const [i,g] of modal.groups.entries()){
     const selected=form.elements.namedItem('meal'+i).checked;
@@ -103,26 +103,41 @@ function dinnerTotals(form){
       const standard=Math.min(check.amount,check.parts?.[g.key]?.amount??check.amount);
       const amount=modal.adjusted[g.key]?.[food]??standard;
       used[food]=(used[food]||0)+(selected?amount:0);
-      if(selected&&amount>standard)increase[food]=(increase[food]||0)+amount-standard;
+      if(selected){
+        planned[food]=(planned[food]||0)+standard;
+        if(amount!==standard)changed[food]=true;
+      }
     }
   }
   for(const [food,n] of Object.entries(used)){
-    const earlier=stockFor(food).check.amount;
-    if(!increase[food])used[food]=Math.min(n,earlier);
-    else if(n>onHand(food)||n>earlier+increase[food]){
-      const limit=Math.min(onHand(food),earlier+increase[food]);
-      const summary=foods[food]+' · '+stockUnits(food,n)+' across meals, ';
-      errors.push(summary+(limit<onHand(food)?
-        stockUnits(food,onHand(food))+' recorded. Adjust these meals to use at most '+stockUnits(food,limit)+' to keep newer purchases separate.':
-        stockUnits(food,limit)+' available. Adjust a meal before saving.'));
-    }else if(n>earlier)extraUsed[food]=n-earlier;
+    const earlier=stockFor(food).check.amount,available=onHand(food);
+    if(n<=earlier)continue;
+    // An explicit "used up" covers the whole supply, even if both cooks bought it.
+    if(food!=='seasoning'&&!changed[food]){
+      used[food]=earlier;
+      continue;
+    }
+    const summary=foods[food]+' · '+stockUnits(food,n)+' across meals, ';
+    if(n>available){
+      errors.push(summary+stockUnits(food,available)+' available. Adjust a meal before saving.');
+    }else if(planned[food]>earlier){
+      earlierCounts.push(summary+stockUnits(food,available)+' recorded. You had '+stockUnits(food,earlier)+' before newer purchases.');
+      newer.push(['eggs','lemon'].includes(food)?stockUnits(food,n-earlier):quantity(food,n-earlier));
+    }
+    extraUsed[food]=n-earlier;
   }
-  return {used,cooked,extraUsed,errors};
+  const confirm=newer.length>0&&!errors.length;
+  if(confirm&&!form.elements.includeNewer.checked)errors.push(...earlierCounts,'Adjust the meals or confirm below.');
+  return {used,cooked,extraUsed,errors,confirm,newer};
 }
-function previewDinners(){
-  const form=$('#dialogForm'),{used,cooked,errors}=dinnerTotals(form);
+function previewDinners(keepChoice=false){
+  const form=$('#dialogForm'),choice=form.elements.includeNewer;
+  if(!keepChoice)choice.checked=false;
+  const {used,cooked,errors,confirm,newer}=dinnerTotals(form);
+  choice.closest('label').hidden=!confirm;
+  if(confirm)$('#newerAmount').textContent='Use '+newer.join(', ')+' from newer purchases';
   modal.skipped=modal.groups.filter((g,i)=>!form.elements.namedItem('meal'+i).checked).map(g=>g.key);
-  const items=Object.entries(used).filter(([,n])=>n).map(([id,n])=>quantity(id,n));
+  const items=Object.entries(used).filter(([,n])=>n).map(([id,n])=>quantity(id,n)+(id==='seasoning'?' (used up)':''));
   $('#dinnerPreview').textContent=errors.length?errors.join(' '):items.length?'Using '+items.join(', '):'All amounts stay the same.';
   const skipped=modal.groups.length-cooked,save=form.querySelector('.foot .primary');
   save.disabled=waitingReview||!!purchases.length||!!errors.length;
@@ -135,6 +150,7 @@ function dinnerSheet(groups){
     btn('check-stock',modal.adjusted[g.key]?'Adjusted':'Adjust','plain',g.key,'aria-label="Adjust '+checkContext(g)+'"')+'</div>').join('');
   return dialogBody('Which meals did you cook?',empty('Uncheck meals you skipped. Adjust the amounts, then save everything together.')+
     rows+btn('toggle-dinners','Skip all','plain')+'<p id="dinnerPreview" role="status"></p>'+
+    '<label class="line stock-field" hidden><span id="newerAmount"></span><input type="checkbox" name="includeNewer"></label>'+
     (purchases.length?empty('Sync your purchases before updating groceries.'):''),
     footer('Save meals',!!purchases.length));
 }
@@ -201,6 +217,7 @@ function usedAmount(fields,food){
 }
 document.addEventListener('input',e=>{
   const field=e.target;
+  if(field.name==='includeNewer')return previewDinners(true);
   if(field.closest('.dinner-row'))return previewDinners();
   if(field.matches('.stock-field input[data-left]')){
     const form=field.form;
