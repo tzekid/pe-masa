@@ -183,6 +183,10 @@ static void stock_questions(J *h, I now) {
         MEMBERS (get(dish ? dish : get(recipes, id), "needs"), ingredients, f)
             put(needed, as_str(f), B(true));
     }
+    MEMBERS (get(h, "stock"), counts, k) {
+        if (yes(get(VAL(k), "check"), "review") && !get(needed, as_str(k)))
+            del(VAL(k), "check");
+    }
     MEMBERS (needed, items, k) {
         Str food = as_str(k);
         J *v = get(get(h, "stock"), food);

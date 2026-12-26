@@ -122,17 +122,19 @@ function stockSheet() {
   const add=site.rewe&&pack?.amount&&['eggs','g'].includes(pack.unit)?
     btn('add-pack','+1 pack ('+pack.amount+' '+pack.unit+')','chip',pack.amount):'';
   const store = product ? link('https://www.rewe.de/shop/p/'+product[1],'REWE · '+product[0],'product') : '';
-  if (id==='seasoning') return dialogBody(foods[id],sources+
+  const pending=stockFor(id).check;
+  const note=pending?empty('Enter what you have now. Saving settles all checks for this ingredient.'):'';
+  if (id==='seasoning') return dialogBody(foods[id],sources+note+
     group('season','Salt and pepper',[['have','At home'],['buy','To buy'],['bought','Bought']],modal.season),footer('Save'));
   function field(name,title,value) {
     return `<label class="line stock-field">${title}<span><input type="number" step="1" min="0" max="99999" inputmode="numeric" name="${name}" value="${value}" required> ${unit}</span></label>`;
   }
-  return dialogBody(foods[id],sources + (need?'':empty('No longer needed for a planned meal.'))+
+  return dialogBody(foods[id],sources + note + (need?'':empty('No longer needed for a planned meal.'))+
     (assumed?empty('Assumed at home. Enter your actual quantities to track this item.'):'')+
     field('held','Already at home',assumed?need:held)+ field('bought','Bought',bought)+
     (['sumac','paprika'].includes(id)?'<label class="line"><input type="checkbox" name="basic" '+(assumed?'checked':'')+'>Keep as a pantry basic</label>':'')+
     `<p id="balance" role="status"></p><div class="line pack-tools">${add}${need?btn('covered','Have enough','plain'):''}${held||bought?btn('stock-empty','None left','plain'):''}${store}</div>`,
-    footer('Save quantities'));
+    footer(pending?'Save current count':'Save quantities'));
 }
 function manualSheet() {
   const {kind,index,who,text} = modal;

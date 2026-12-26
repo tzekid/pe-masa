@@ -179,6 +179,14 @@ static void overlapping_checks(void) {
                            rev++, 200);
     eggs = get(get(skipped.out, "stock"), "eggs");
     CHECK(num(get(eggs, "check"), "amount") == 5 && num(eggs, "bought") == 10);
+    J *count = OBJ(K("action", S("stock")), K("id", S("eggs")), K("day", S(today)), K("recount", B(true)),
+                   K("stock", OBJ(K("held", N(0)), K("bought", N(5)))));
+    Request counted = save(0, count, rev++, 200);
+    eggs = get(get(counted.out, "stock"), "eggs");
+    CHECK(!get(eggs, "check") && num(eggs, "bought") == 5);
+    Request back = save(0, OBJ(K("action", S("restore-stock")), K("batch", N(rev))), rev, 200);
+    eggs = get(get(back.out, "stock"), "eggs");
+    CHECK(num(get(eggs, "check"), "amount") == 5 && num(eggs, "bought") == 10);
     puts("PASS separate missed dinners, overnight move removes only its own share, undo survives partner "
          "shopping");
 }

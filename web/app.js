@@ -194,10 +194,12 @@ function updateBalance() {
 function updateStock(id,values) {
   focusedItem=id;
   const previous=stockFor(id);
-  commit({action:'stock',id,stock:values},()=>{
+  const recount=!!previous.check;
+  commit({action:'stock',id,stock:values,recount,day:home.stockDay},()=>{
+    const batch=home.revision;
     render();
-    notify((values.bought>previous.bought?'Bought ':'Updated ')+foods[id],
-      ()=>undoPurchase(id,previous,values),'Undo',true);
+    notify((!recount&&values.bought>previous.bought?'Bought ':'Updated ')+foods[id],
+      recount?()=>restoreStock(batch):()=>undoPurchase(id,previous,values),'Undo',true);
   });
 }
 function editStock(id) {

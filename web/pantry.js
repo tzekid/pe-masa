@@ -53,7 +53,7 @@ function stockPrompt(compact=false){
   const ids=stockChecks();
   if(!ids.length)return '';
   const groups=mealChecks();
-  const title=groups.length===1?checkContext(groups[0]):groups.length+' checks · '+groups.slice(0,2).map(g=>esc(g.dish)||checkContext(g)).join(', ');
+  const title=groups.length===1?checkContext(groups[0]):groups.length+' checks · '+groups.slice(0,2).map(g=>g.dish?esc(g.dish):checkContext(g)).join(', ');
   const count=ids.length===1?'1 ingredient':ids.length+' ingredients';
   const names=ids.slice(0,2).map(id=>esc(foods[id])).join(', ')+(ids.length>2?' + '+(ids.length-2)+' more':'');
   const possible=compact?[]:mayNeed(groceries());
@@ -108,13 +108,18 @@ document.addEventListener('input',e=>{
   const field=e.target;
   if(field.matches('.stock-field input[data-left]')){
     const form=field.form;
-    const empty=[...form.querySelectorAll('[data-left]')].every(input=>input.valueAsNumber===0);
-    form.querySelector('.foot .primary').textContent=empty?'Mark all used up':'Save amounts left';
+    const inputs=[...form.querySelectorAll('[data-left]')];
+    const zero=inputs.filter(input=>input.valueAsNumber===0).length;
+    form.querySelector('.foot .primary').textContent=zero===inputs.length?'Mark all used up':
+      zero?'Save · '+zero+' used up':'Save amounts left';
   }
   if(!field.matches('.stock-field input[data-unit]'))return;
   const left=field.max-field.valueAsNumber;
   field.closest('label').querySelector('output').textContent=field.validity.valid?left+field.dataset.unit+' left':'Check amount';
 });
+function restoreStock(batch){
+  commit({action:'restore-stock',batch},()=>{render();notify('Previous amounts restored')});
+}
 function saveStockReview(fields){
   if(waitingReview)return;
   const {id,ids}=modal;
@@ -126,9 +131,7 @@ function saveStockReview(fields){
     const batch=home.revision;
     if(id)finishLocal(id);
     render();
-    notify(Object.values(used).some(Boolean)?'Groceries updated':'Amounts kept',()=>{
-      commit({action:'restore-stock',batch},()=>{render();notify('Previous amounts restored')});
-    },'Undo',true);
+    notify(Object.values(used).some(Boolean)?'Groceries updated':'Amounts kept',()=>restoreStock(batch),'Undo',true);
   });
 }
 function reviewCooking(id,chosen){

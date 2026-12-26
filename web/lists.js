@@ -296,7 +296,7 @@ function handwrittenItems(){
     const lines=missingLines(a.id);
     if(!lines.length)return '';
     return '<div class="check-purchase"><b>'+esc(mealName(a))+' · '+dayName(dayOf(key))+'</b><p>'+
-      esc(lines.join(' · '))+'</p>'+btn('list-lines','Add '+lines.length+' to groceries','secondary',key)+btn('have-lines','Have everything','plain',key)+'</div>';
+      esc(lines.join(' · '))+'</p><div>'+btn('list-lines','Add '+lines.length+' to groceries','secondary',key)+btn('have-lines','Have everything','plain',key)+'</div></div>';
   }).join('');
 }
 function shoppingView(rows,left){

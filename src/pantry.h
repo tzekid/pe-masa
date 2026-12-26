@@ -14,6 +14,13 @@ static void deduct(J *v, I count) {
         put(check, "amount", N(left));
 }
 
+static void remember_counts(Request *r, J *before, J *after) {
+    Str cache = fmt("pantry:%d", r->actor);
+    J *batch =
+        OBJ(K("before", before), K("after", after), K("batch", N(r->rev)), K("until", N(r->now + 30000)));
+    RUN("INSERT OR REPLACE INTO settings VALUES(?,?)", TXT(cache), TXT(json(batch)));
+}
+
 // Update only the foods shown on the sheet. Keep one short-lived undo per
 // cook. A partner's newer count must never be overwritten by that undo.
 static int check_stock(Request *r, J *h) {
@@ -68,9 +75,7 @@ static int check_stock(Request *r, J *h) {
     }
     if (!yyjson_mut_obj_size(after) || yyjson_mut_obj_size(after) != yyjson_mut_obj_size(used))
         return reject(r, "Your list changed. Check groceries again.");
-    J *batch =
-        OBJ(K("before", before), K("after", after), K("batch", N(r->rev)), K("until", N(r->now + 30000)));
-    RUN("INSERT OR REPLACE INTO settings VALUES(?,?)", TXT(cache), TXT(json(batch)));
+    remember_counts(r, before, after);
     return 200;
 }
 
@@ -139,6 +144,9 @@ static int reconcile(Request *r, J *h) {
             J *previous_check = clone_json(get(v, "check"));
             J *prior_date = clone_json(get(v, "counted"));
             deduct(v, count);
+            // Confirmed use dates this balance. Undo restores the older review.
+            if (yes(previous_check, "review"))
+                del(v, "check");
             put(v, "counted", S(date_at(r->now, 0)));
             held -= from_home;
             bought -= from_shop;
@@ -191,6 +199,24 @@ static int clear_bought(Request *r, J *h) {
     return 200;
 }
 
+// New demand can reuse an old purchase. Remember which checks were
+// introduced by an agreement so undo leaves pre-existing questions alone.
+static J *review_purchases(J *h, J *recipe, I now) {
+    J *reviews = obj();
+    Str threshold = date_at(now, -3);
+    MEMBERS (get(recipe, "needs"), ingredients, k) {
+        Str food = as_str(k);
+        J *v = get(get(h, "stock"), food);
+        if (num(v, "bought") && !yes(v, "assumed") && !get(v, "check") &&
+            !IS(food, "seasoning", "oil", "fryingOil", "sunflower", "sumac", "paprika") &&
+            strcmp(str(v, "counted"), threshold) <= 0) {
+            put(v, "check", OBJ(K("review", B(true)), K("amount", N(0))));
+            put(reviews, food, B(true));
+        }
+    }
+    return reviews;
+}
+
 static int choose_dish(Request *r, J *h) {
     Str id = str(r->in, "id");
     bool favourite = eq(str(r->in, "action"), "favourite");
@@ -216,6 +242,8 @@ static int choose_dish(Request *r, J *h) {
                     return reject(r, "This dish is already on the list.");
             }
         }
+        if (!favourite && !get(list, id))
+            review_purchases(h, dish, r->now);
         put(list, id, N(r->rev));
     } else
         del(list, id);

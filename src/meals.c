@@ -422,6 +422,11 @@ static int reopen_offer(Request *r, J *h) {
         MEMBERS (get(saved, "checks"), it, k)
             put(get(get(h, "stock"), as_str(k)), "check", clone_json(VAL(k)));
     }
+    MEMBERS (get(saved, "reviews"), it, k) {
+        J *v = get(get(h, "stock"), as_str(k));
+        if (yes(get(v, "check"), "review"))
+            del(v, "check");
+    }
     put(m, "pending", offer);
     put(h, "recent", clone_json(get(saved, "recent")));
     if (get(saved, "shopping"))
@@ -477,9 +482,14 @@ static int house_change(Request *r, J *h) {
         Str purchase = str(c, "purchase");
         if (*purchase && !text_ok(purchase, 48))
             return 400;
-        J *check = get(get(get(h, "stock"), id), "check");
+        J *stock = get(h, "stock"), *prior = get(stock, id), *check = get(prior, "check");
+        // An explicit recount replaces the outstanding questions. A purchase
+        // alone tells us nothing about what was used before the shop.
+        bool recount = yes(c, "recount");
+        if (recount && (!check || !eq(str(c, "day"), date_at(r->now, 0))))
+            return reject(r, "That check changed. Reopen groceries.");
         I left = num(v, "held") + num(v, "bought");
-        if (!left || yes(v, "assumed"))
+        if (recount || !left || yes(v, "assumed"))
             check = NULL;
         else if (num(check, "amount") > left)
             put(check, "amount", N(left));
@@ -487,6 +497,8 @@ static int house_change(Request *r, J *h) {
             OBJ(K("purchase", *purchase ? S(purchase) : NULL), K("counted", S(date_at(r->now, 0))),
                 K("check", clone_json(check)), K("held", N(num(v, "held"))), K("bought", N(num(v, "bought"))),
                 K("assumed", B(yes(v, "assumed")))));
+        if (recount)
+            remember_counts(r, OBJ(K(id, clone_json(prior))), OBJ(K(id, clone_json(get(stock, id)))));
         return 200;
     }
     if (IS(op, "have-ingredients", "add-task", "add-groceries", "tick", "insert", "delete", "put", "clear"))
@@ -531,22 +543,14 @@ static int house_change(Request *r, J *h) {
     }
     int rc = meal_change(r, get(h, "meals"));
     if (rc == 200 && eq(op, "accept")) {
-        RUN("INSERT OR REPLACE INTO settings VALUES('last-yes',?)", TXT(json(saved)));
         Str id = str(get(get(get(h, "meals"), str(c, "key")), "agreed"), "id");
-        // Old purchases can belong to a cancelled plan or an undated request.
-        // Confirm their balance when a new meal would rely on them.
-        if (!from && !get(saved, "previous")) {
+        if (!from && !eq(id, str(get(saved, "previous"), "id"))) {
             J *recipe = card_id(id) ? get(get(h, "book"), id) : get(recipes, id);
-            Str threshold = date_at(r->now, -3);
-            MEMBERS (get(recipe, "needs"), ingredients, foodKey) {
-                Str food = as_str(foodKey);
-                J *v = get(get(h, "stock"), food);
-                if (num(v, "bought") && !yes(v, "assumed") && !get(v, "check") &&
-                    !IS(food, "seasoning", "oil", "fryingOil", "sunflower", "sumac", "paprika") &&
-                    strcmp(str(v, "counted"), threshold) <= 0)
-                    put(v, "check", OBJ(K("review", B(true)), K("amount", N(0))));
-            }
+            J *reviews = review_purchases(h, recipe, r->now);
+            if (yyjson_mut_obj_size(reviews))
+                put(saved, "reviews", reviews);
         }
+        RUN("INSERT OR REPLACE INTO settings VALUES('last-yes',?)", TXT(json(saved)));
         if (get(h, "shoppingFor"))
             del(get(h, "shoppingFor"), id);
         if (!eq(id, "custom")) {
