@@ -193,7 +193,7 @@ document.addEventListener('input',e=>{
       zero?'Save · '+zero+' used up':'Save amounts left';
   }
   if(!field.matches('.stock-field input[data-unit]'))return;
-  const left=field.max-field.valueAsNumber;
+  const left=onHand(field.name)-field.valueAsNumber;
   field.closest('label').querySelector('output').textContent=field.validity.valid?left+field.dataset.unit+' left':'Check amount';
 });
 function restoreStock(batch){
