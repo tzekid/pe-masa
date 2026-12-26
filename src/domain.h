@@ -98,11 +98,64 @@ static J *places(void) {
     }
     return OBJ(K("items", a), K("rev", N(rev)));
 }
+// Keep one question per ingredient, even after the plan and its chat expire.
+// Reads project the same state as the next write. Time never spends groceries.
+static void stock_questions(J *h, I now) {
+    Str today = date_at(now, 0), week = date_at(now, -7);
+    J *needed = obj();
+    MEMBERS (get(h, "meals"), it, k) {
+        Str key = as_str(k);
+        J *meal = get(VAL(k), "agreed");
+        if (!meal || get(meal, "cooked") || yes(meal, "askedStock"))
+            continue;
+        bool past = strcmp(key, today) < 0;
+        if (past)
+            put(meal, "askedStock", B(true));
+        Str id = str(meal, "id");
+        J *dish = get(get(h, "book"), id);
+        if (!dish)
+            dish = get(recipes, id);
+        MEMBERS (get(dish, "needs"), ingredients, f) {
+            if (!past) {
+                put(needed, as_str(f), B(true));
+                continue;
+            }
+            J *v = get(get(h, "stock"), as_str(f)), *old = get(v, "check");
+            I available = num(v, "held") + num(v, "bought"),
+              planned = num(old, "amount") + yyjson_mut_get_sint(VAL(f));
+            if (!available || !planned || yes(v, "assumed"))
+                continue;
+            put(v, "check",
+                OBJ(K("key", S(old ? "" : key)), K("dish", S(old ? "" : str(dish, "name"))),
+                    K("amount", N(planned < available ? planned : available))));
+        }
+    }
+    // A planning week is a reminder, never a claim about freshness. Only
+    // interrupt for old or undated counts when they would hide a purchase.
+    MEMBERS (get(h, "shoppingFor"), requests, k) {
+        Str id = as_str(k);
+        J *dish = get(get(h, "book"), id);
+        MEMBERS (get(dish ? dish : get(recipes, id), "needs"), ingredients, f)
+            put(needed, as_str(f), B(true));
+    }
+    MEMBERS (needed, items, k) {
+        Str food = as_str(k);
+        J *v = get(get(h, "stock"), food);
+        if (!v || get(v, "check") || yes(v, "assumed") ||
+            IS(food, "seasoning", "oil", "fryingOil", "sunflower") || !(num(v, "held") + num(v, "bought")) ||
+            strcmp(str(v, "counted"), week) > 0)
+            continue;
+        put(v, "check", OBJ(K("review", B(true)), K("amount", N(0))));
+    }
+}
 static J *snapshot(Request *r) {
     I rev = 0;
     J *h = load_house(&rev);
     if (!h)
         return NULL;
+    Str day = date_at(r->now, 0);
+    stock_questions(h, r->now);
+    put(h, "stockDay", S(day));
     put(h, "revision", N(rev));
     put(h, "actor", N(r->actor));
     {

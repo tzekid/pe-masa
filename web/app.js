@@ -121,7 +121,12 @@ function decision(action,key=activeKey,proposal) {
     showDetail=true;
     delta=listChange(before,groceries());
     render(true);
-    if(action==='cancel'&&prior)notify(slots[slotOf(key)]+' cancelled',()=>{
+    if(action==='accept'){
+      const batch=home.revision;
+      notify(slots[slotOf(key)]+' agreed',()=>commit({action:'reopen',key,batch},()=>{
+        delta='';render();notify('Suggestion reopened for both of you');
+      }));
+    }else if(action==='cancel'&&prior)notify(slots[slotOf(key)]+' cancelled',()=>{
       if(selected(thread(key))||!days.includes(dayOf(key)))return notify('Check the latest plan.');
       show({type:'editor',mode:'edit',key,name:prior.name||'',v:variant(prior.id),time:prior.time,cook:prior.cook});
     },'Propose again');
@@ -138,7 +143,7 @@ function show(next) {
   sheet.classList.toggle('pull-sheet',['kitchen','notes','profile','updates'].includes(modal.type));
   sheet.innerHTML = modals[modal.type]();
   if (!sheet.open) sheet.showModal();
-  if(next&&['captureRecipe','draft','dishEdit','cover','kitchen','manual','placeEdit'].includes(modal.type)){
+  if(next&&['captureRecipe','draft','dishEdit','cover','kitchen','manual','placeEdit','stockReview'].includes(modal.type)){
     const title=$('#sheetTitle');title.tabIndex=-1;title.focus({preventScroll:true});
   }
   if(modal.type==='settings'&&pushState&&!pushState.enabled)snoozeAlerts();
@@ -192,17 +197,18 @@ function updateStock(id,values) {
   commit({action:'stock',id,stock:values},()=>{
     render();
     notify((values.bought>previous.bought?'Bought ':'Updated ')+foods[id],
-      ()=>commit({action:'stock',id,stock:previous}));
+      ()=>undoPurchase(id,previous,values),'Undo',true);
   });
 }
 function editStock(id) {
+  if(wide.matches)repaintAfterSheet=true;
   focusedItem=id;
   const row=groceries()[id];
   show({type:'stock',id,season:row.assumed?'have':row.bought?'bought':'buy'});
 }
 function listName() { return listTab==='Tasks'?'tasks':'extras'; }
 async function copyList() {
-  return copyText(remaining(groceries()).join('\n'),'Remaining groceries');
+  return copyText(shoppingText(),'Remaining groceries');
 }
 async function shareText(text,url){
   if(!text)return;
@@ -248,7 +254,8 @@ function handle(action,value,anchor,rev) {
     case 'tab': if(value==='Places')book.focus=''; if(value==='Lists')listTab=purchases.length?'Groceries':preferredList(); go(value); break;
     case 'meal-used': modal.key=value;show();break;
     case 'finish-only': if(!waitingReview&&!purchases.length)submitCooking(null,true);break;
-    case 'yesterday-cooked': return reviewCooking(thread(value).agreed.id,value);
+    case 'check-stock':return show({type:'stockReview',ids:stockChecks()});
+    case 'keep-stock':return saveStockReview(null);
     case 'cooked-now':
       if(kitchen.timers.some(t=>t.id===value))return notify('Stop or dismiss the recipe timer first.');
       return reviewCooking(value,activeKey);
@@ -279,6 +286,7 @@ function handle(action,value,anchor,rev) {
       const current=modal;
       closeSheet();flush();
       if(current?.type==='basket')openBasket();
+      else if(current?.type==='stockReview'&&!current.id&&stockChecks().length)show({type:'stockReview',ids:stockChecks()});
       else if(current?.type==='editor'&&days.includes(dayOf(current.key)))openMealKey(current.key);
       break;
     }
@@ -309,6 +317,7 @@ function handle(action,value,anchor,rev) {
     }
     case 'date': modal.date=value; show(); break;
     case 'slot': modal.slot=Number(value);if(modal.selection)modal.selection.time=hours[modal.slot];show(); break;
+    case 'move': modal.to=value+modal.key.slice(10);show();break;
     case 'pick-day': editMeal(value,'edit',modal.id); break;
     case 'back-day': {
       const {planner,v,time,cook,name}=modal;
@@ -344,13 +353,26 @@ function handle(action,value,anchor,rev) {
     case 'shopping': listTab='Groceries'; go('Lists'); break;
     case 'bought': {
       const row=groceries()[value];
+      if(!row)return;
       if(row.left)return buyStock(row);
-      if (!row.left && !row.bought) { editStock(value); break; }
-      updateStock(value,{held:row.held,bought:row.left?row.bought+row.left:0,assumed:false});
+      editStock(value);
       break;
     }
     case 'stock': editStock(value); break;
     case 'season': modal.season=value; show(); break;
+    case 'list-lines':
+      return addRecipeLines(thread(value).agreed.id,value,()=>{render();notify('Added recipe ingredients')});
+    case 'stock-empty': {
+      const fields=$('#dialogForm').elements;
+      fields.held.value=fields.bought.value=0;
+      if(fields.basic)fields.basic.checked=false;
+      updateBalance();break;
+    }
+    case 'add-pack': {
+      const field=$('#dialogForm').elements.bought;
+      field.value=Number(field.value)+Number(value);
+      updateBalance();break;
+    }
     case 'covered': {
       const fields=$('#dialogForm').elements;
       fields.held.value=Math.max(0,groceries()[modal.id].need-Number(fields.bought.value));
@@ -358,7 +380,8 @@ function handle(action,value,anchor,rev) {
       break;
     }
     case 'copy': copyList(); break;
-    case 'share-list': shareText(remaining(groceries()).join('\n'));break;
+    case 'share-list': shareText(shoppingText());break;
+    case 'add-buy': addPurchase(value);break;
     case 'cancel-buy': cancelBuy(value);break;
     case 'dismiss-changes': changedItems.clear();redrawCart();break;
     case 'manual': {
@@ -402,18 +425,19 @@ function submitSheet(form) {
   switch (modal.type) {
     case 'clearBought': return clearBought();
     case 'shopReview': return submitShop();
+    case 'stockReview': return saveStockReview(fields);
     case 'cooking': return submitCooking(fields);
     case 'undoMeal':return undoCooking(modal.key,true);
     case 'clear': commit({action:'clear',kind:'tasks'}); break;
     case 'editor': {
-      const {key,v,cook}=modal;
-      return decision('propose',key,proposedMeal(route(v),fields.time.value,cook,modal.name));
+      const {key,v,cook,to=key}=modal,meal=proposedMeal(route(v),fields.time.value,cook,modal.name);
+      return decision('propose',to,to===key?meal:{...meal,from:key});
     }
     case 'stock': {
       const {id,season}=modal;
       return updateStock(id,id==='seasoning'
         ? {held:0,bought:season==='bought'?groceries()[id].need:0,assumed:season==='have'}
-        : {held:Number(fields.held.value),bought:Number(fields.bought.value),assumed:false});
+        : {held:Number(fields.held.value),bought:Number(fields.bought.value),assumed:!!fields.basic?.checked});
     }
     case 'manual': {
       const {kind,index,who}=modal;
@@ -466,10 +490,11 @@ document.addEventListener('input',event=>{
       if(field.name==='mealName')modal.name=value;
       else modal.time=value;
       const m=thread(modal.key);
+      const target=modal.to||modal.key;
       const candidate=proposedMeal(route(modal.v),modal.time,modal.cook,modal.name);
-      form.querySelector('.foot button').disabled=waitingReview||!candidate.time || candidate.id==='custom'&&!candidate.name || [m.pending,m.agreed].some(a=>sameMeal(a,candidate));
+      form.querySelector('.foot button').disabled=waitingReview||!candidate.time || candidate.id==='custom'&&!candidate.name || (target===modal.key?[m.pending,m.agreed].some(a=>sameMeal(a,candidate)):occupied(target));
       if($('#cookStart'))$('#cookStart').textContent=candidate.time?'Start at '+startTime(candidate):'';
-      form.querySelector('#mealConflict').textContent=overlapHint(dayOf(modal.key),modal.time,modal.key,60);
+      form.querySelector('#mealConflict').textContent=overlapHint(dayOf(target),modal.time,target,60);
       for (const b of form.querySelectorAll('[data-do="hour"]')) b.setAttribute('aria-pressed',String(b.dataset.value===modal.time));
       break;
     }

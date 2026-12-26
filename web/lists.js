@@ -1,6 +1,7 @@
 function listSummary() {
   const count = remaining(groceries()).length;
-  if(purchases.length)return count+' left · '+purchases.length+' waiting to sync';
+  if(purchases.length)return purchases.some(p=>p.review)?'Check your purchases':count+' left · '+purchases.length+' waiting to sync';
+  if(stockChecks().length)return (count?count+' to buy · ':'')+'Check what’s left';
   return count ? count+' '+(count===1?'item':'items')+' left to buy this week' : 'Nothing left to buy';
 }
 function tick(action,value,checked,name) {
@@ -11,11 +12,17 @@ function groceryRow(row) {
   const {id,held,bought,assumed,left,need,extra} = row;
   const more = [held && units(id,held)+' at home',
     bought && (id==='seasoning'?'Bought':units(id,bought)+' bought')].filter(Boolean);
+  if(left&&row.source.length){
+    const {meal,key}=row.source[0];
+    const when=key.startsWith('shop:')?'':dayOf(key)===first&&slotOf(key)===2?' tonight':' · '+dayName(dayOf(key));
+    more.push(esc(recipes[meal.id].name)+when+(row.source.length>1?' + '+(row.source.length-1):''));
+  }
   const info = more.length ? '<small>'+more.join(' · ')+'</small>' : '';
   const count = (left || assumed) ? units(id,left || need)
     : id==='seasoning' ? '' : extra ? units(id,extra)+' extra' : 'Covered';
   const title = `<span><b>${foods[id]}</b>${info}</span><strong>${count}</strong>${icon('right',16)}`;
-  const check = assumed ? '' : tick('bought',id,!left, (left?'Buy ':'Review ')+quantity(id,left||need));
+  const check=assumed?'':savingItem(id)?savingMark(foods[id]):left?tick('bought',id,false,'Buy '+quantity(id,left)):
+    btn('stock',icon('edit',17),'square',id,'aria-label="Adjust '+esc(foods[id])+'"');
   return `<li class="list-row ${left?'':'done'}" data-item="${id}">${check}${btn('stock',title,'details',id)}</li>`;
 }
 function taskName(who){return who===2?'Either':display(who)}
@@ -57,9 +64,10 @@ function focusTask(id){
 function manualRow(item,i,kind) {
   const {text,done,who,id,due}=item,task=kind==='tasks';
   const date=task&&due&&(done||due<first||due>days[1])?`<small class="${due<first&&!done?'late':''}">${esc(planDate(due))}</small>`:'';
-  const label = `<span><b>${esc(text)}</b>${date}${item.repeat?'<small>Repeats '+item.repeat+'</small>':''}</span>${task?'<small class="assignee">'+(who===2?icon('house',15):avatar(who))+esc(taskName(who))+'</small>':''}${icon('right',16)}`;
+  const source=!task&&item.recipe&&recipes[item.recipe]?'<small>'+esc(recipes[item.recipe].name)+'</small>':'';
+  const label = `<span><b>${esc(text)}</b>${date}${source}${item.repeat?'<small>Repeats '+item.repeat+'</small>':''}</span>${task?'<small class="assignee">'+(who===2?icon('house',15):avatar(who))+esc(taskName(who))+'</small>':''}${icon('right',16)}`;
   const mark=task&&id?`data-task="${esc(id)}"`:'';
-  return `<li class="list-row ${done?'done':''}" ${mark}>${task?taskMark(item,i):tick('tick',i,done,text)}${btn('manual',label,'details',i)}${task&&id&&unread('task:'+id)?'<i class="task-dot" aria-hidden="true"></i>':''}</li>`;
+  return `<li class="list-row ${done?'done':''}" ${mark}>${task?taskMark(item,i):savingItem(extraKey(item,i))?savingMark(text):tick('tick',i,done,text)}${btn('manual',label,'details',i)}${task&&id&&unread('task:'+id)?'<i class="task-dot" aria-hidden="true"></i>':''}</li>`;
 }
 function items(title,rows) {
   return rows ? `<section class="list-group"><h2>${title}</h2><ul>${rows}</ul></section>` : '';
@@ -148,7 +156,7 @@ function refreshLists(){
   const content=document.createElement('template');content.innerHTML=listsView();
   const next=content.content.firstElementChild;
   host.className=next.className;
-  for(const name of ['.list-title','.list-results'])host.querySelector(name).replaceWith(next.querySelector(name));
+  for(const name of ['.list-title','.check-on-tasks','.list-results'])host.querySelector(name).replaceWith(next.querySelector(name));
   paintDots();visibleAlert();
 }
 // Keep the iPhone keyboard open when choosing an owner, date or another item.
@@ -266,13 +274,27 @@ function shoppingGroups(all){
 function completed(title,count,html){
   return count?`<details class="completed"><summary>${title} · ${count}</summary><ul>${html}</ul></details>`:'';
 }
+function handwrittenItems(){
+  return days.flatMap(onDay).map(key=>{
+    const a=thread(key).agreed;
+    if(!a||a.cooked||a.listed||!personal(a.id))return '';
+    const lines=missingLines(a.id);
+    if(!lines.length)return '';
+    return '<div class="check-purchase"><b>'+esc(mealName(a))+' · '+dayName(dayOf(key))+'</b><p>'+
+      esc(lines.join(' · '))+'</p>'+btn('list-lines','Add '+lines.length+' to groceries','secondary',key)+'</div>';
+  }).join('');
+}
 function shoppingView(rows,left){
   const all=Object.values(rows);
-  const covered=all.filter(x=>!x.left&&!x.assumed);
+  const covered=all.filter(x=>!x.left&&!x.assumed&&!stockFor(x.id).check);
   const basics=all.filter(x=>x.assumed).map(groceryRow).join('');
   const done=home.extras.filter(x=>x.done).length;
   const extra=home.extras.map((x,i)=>x.done?manualRow(x,i,'extras'):'').join('');
-  const sorted=!!(all.length||home.extras.length);
+  const changes=days.flatMap(onDay).filter(k=>thread(k).pending&&(thread(k).agreed||thread(k).pending.from));
+  const pending=changes.map(k=>btn('open','<span>Proposed for '+soon(dayOf(k))+' · '+esc(mealName(thread(k).pending))+'<small>Groceries stay the same until you agree.</small></span>'+icon('right',16),'pending-plan',k)).join('');
+  const handwritten=handwrittenItems();
+  const sorted=!!(all.length||home.extras.length),check=stockPrompt();
+  const copyOnly=left===0&&check&&mayNeed(rows).length?btn('copy',icon('copy',17)+'Copy amounts to check','plain wide'):'';
   const controls=`<div class="to-shop"><div class="line">
     ${navigator.share?btn('share-list',icon('share',18)+'Share list',site.rewe?'plain':'secondary')+btn('copy',icon('copy',17),'plain square','','aria-label="Copy remaining groceries"'):btn('copy',icon('copy',17)+'Copy remaining','plain')}
     ${site.rewe?btn('basket',icon('bag',18)+'Shop at REWE','secondary','',purchases.length?'disabled':''):''}
@@ -285,12 +307,17 @@ function shoppingView(rows,left){
   const detail=all.length?stockDetail(rows[focusedItem]||all.find(x=>x.left)||all[0]):'';
   return `<div class="list-layout ${detail?'has-detail':''}">
     <section class="shopping-list">
-      ${left?controls+shoppingGroups(all):purchases.length?'':emptyList}
+      ${purchaseIssues()}
+      ${check}
+      ${copyOnly}
+      ${handwritten}
+      ${pending}
+      ${left?controls+shoppingGroups(all):purchases.length||check||handwritten?'':emptyList}
       ${pendingPurchases()}
-      ${yesterdayCooking()}
       ${Object.keys(home.shoppingFor||{}).map(id=>btn('shop-recipe',esc(recipes[id].name)+' · Remove request','plain wide',id)).join('')}
-      ${done?btn('clear-bought','Clear bought items ('+done+')','plain wide','',''+(purchases.length?'disabled':'')):''}
-      ${completed('Covered & extra',covered.length+done,covered.map(groceryRow).join('')+extra)}
+      ${completed('Covered & extra',covered.length,covered.map(groceryRow).join(''))}
+      ${completed('Bought extras',done,extra)}
+      ${done?btn('clear-bought','Clear bought extras ('+done+')','plain wide','',''+(purchases.length?'disabled':'')):''}
       ${basics?'<details class="basic"><summary>Pantry basics · assumed at home</summary><ul>'+basics+'</ul></details>':''}
     </section>
     ${detail?'<aside class="breakdown">'+detail+'</aside>':''}
@@ -300,12 +327,13 @@ function stockDetail(row) {
   const {id,source,need,left,extra,assumed,bought,held} = row;
   const product = packLink(id);
   const example = product ? link('https://www.rewe.de/shop/p/'+product[1],'REWE · '+product[0],'product') : '';
-  const meals = source.map(({meal,count,key})=>`<div class="origin">${img(meal.id)}<span><b>${esc(recipes[meal.id].name)}</b><small>${key.startsWith('shop:')?'Shopping only':dayName(dayOf(key))+' · '+slots[slotOf(key)]}</small></span><b>${units(id,count)}</b></div>`).join('');
-  const line = extra ? units(id,extra)+' extra' : assumed ? 'Assumed at home' : left ? units(id,left)+' to buy' : 'Covered';
-  const actions = btn('stock',icon('edit',17)+'Adjust quantities','secondary wide',id);
+  const amount=n=>id==='eggs'?n+(n===1?' egg':' eggs'):id==='lemon'?n+(n===1?' lemon':' lemons'):units(id,n);
+  const meals = source.map(({meal,count,key})=>`<div class="origin">${img(meal.id)}<span><b>${esc(recipes[meal.id].name)}</b><small>${key.startsWith('shop:')?'Shopping only':dayName(dayOf(key))+' · '+slots[slotOf(key)]}</small></span><b>${amount(count)}</b></div>`).join('');
+  const line = stockFor(id).check?'Check how much is left':extra ? units(id,extra)+' extra' : assumed ? 'Assumed at home' : left ? units(id,left)+' to buy' : 'Covered';
+  const actions = stockFor(id).check ? btn('check-stock','Check amounts','secondary wide') : btn('stock',icon('edit',17)+'Adjust quantities','secondary wide',id);
   return `<div class="origin-list"><h2>${foods[id]}</h2><p>${line}</p>${meals}
     ${!need ? empty('No longer needed for a planned meal.') : ''}
-    ${held||bought ? empty(units(id,held)+' at home · '+units(id,bought)+' bought') : ''}
+    ${held||bought ? empty(amount(held)+' at home · '+amount(bought)+' bought') : ''}
     ${actions}${example}</div>`;
 }
 function tasksView(){
@@ -342,8 +370,9 @@ function listsView(){
   return `<div class="lists ${task||!Object.keys(rows).length?'compact':''}">
     <div class="switcher" role="group" aria-label="Lists">
     ${['Groceries','Tasks'].map(label=>btn('list',label,'',label,'aria-pressed="'+(listTab===label)+'"')).join('')}</div>
-    <div class="list-title"><h1 class="display">${task?'Shared tasks':left?left+' to buy':purchases.length?'In your cart':'Groceries'}</h1>
+    <div class="list-title"><h1 class="display">${task?'Shared tasks':left?left+' to buy':purchases.some(p=>p.review)?'Check purchases':purchases.length?'In your cart':'Groceries'}</h1>
      ${task?taskFilter():left||purchases.length?art('market'):''}</div>
+    <div class="check-on-tasks">${task?stockPrompt(true):''}</div>
     ${quickAdd(task?'tasks':'extras')}
     <div class="list-results">${task?tasksView():shoppingView(rows,left)}</div>
   </div>`;

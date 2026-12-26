@@ -52,7 +52,7 @@ function img(id,cls='thumb',lazy=false){
   if(personal(id)&&!['photo','generated'].includes(r?.cover))return art('notebook');
   const url=personal(id)?'/api/cover?id='+encodeURIComponent(id)+'&tag='+encodeURIComponent(r.tag):
     ['thumb','tile-photo'].includes(cls)?'/small/'+r.image+'.webp':photos[r.image];
-  return `<img ${lazy?'loading="lazy"':''} decoding="sync" class="${cls}" src="${esc(url)}" alt="">`;
+  return `<img ${lazy?'loading="lazy"':''} decoding="async" class="${cls}" src="${esc(url)}" alt="">`;
 }
 const cookbook = (id,label='Recipe',cls='',method=false) =>
   `<a href="/#open=dish:${id}" class="${cls}" data-recipe="${id}" data-step="${method}">${label}</a>`;

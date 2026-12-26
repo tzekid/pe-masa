@@ -73,6 +73,10 @@ function controls(v) {
     ${btn('eggs',icon('plus',18),'square',v.eggs+1,'aria-label="One more egg"'+(v.eggs===10?' disabled':''))}</div>
     ${btn('eggs',v.eggs===10?'Use 5':'Use 10','plain',v.eggs===10?5:10)}</div>`;
 }
+function occupied(key){
+  const m=thread(key);
+  return !!(m.pending||m.agreed||m.apart||m.ask);
+}
 function editorSheet() {
   const {key,mode,v,time,cook} = modal;
   const m = thread(key);
@@ -80,21 +84,23 @@ function editorSheet() {
     mode==='switch'?'back-editor':modal.planner?'back-day':'');
   const id = route(v);
   const timeOnly = mode==='time';
+  const to=modal.to||key, moving=to!==key, taken=moving&&occupied(to);
   const custom=id==='custom';
   const options = timeOnly ? '' : custom ? `<label class="field"><b class="label">What are we having?</b><input name="mealName" required maxlength="80" autocomplete="off" placeholder="Leftovers or sushi" value="${esc(modal.name)}"></label><p class="hint">Add groceries yourself for this meal.</p>` : controls(v);
   const serving = `<label class="line serving"><span>${custom?'Eat at':'Serve at<small id="cookStart">'+(time?'Start at '+startTime({id,time}):'')+'</small>'}</span><input aria-label="Serve at" type="time" name="time" required value="${time}"></label>`;
   const peoplePick = group('cook',custom?'Who’s taking care of it?':'Who cooks?',[...people,'Together'].map((p,i)=>[i,p]),cook);
-  const title = timeOnly?'Change time':'Meal details';
+  const title = timeOnly?m.agreed&&!m.pending?'Change time or day':'Change time':'Meal details';
   const chips = hours[slotOf(key)].split(':').map(Number);
   const times = [-30,0,30,60].map(n=>new Date((chips[0]*60+chips[1]+n)*60000).toISOString().slice(11,16));
   const when =  `<div class="choices times">${times.map(t=>btn('hour',t,'chip',t,'aria-pressed="'+(time===t)+'"')).join('')}</div>`;
   const item = `<div class="chosen">${custom?icon('eat',24):img(id)}<span><b>${custom?timeOnly?esc(modal.name):'Other meal':esc(recipes[id].name)}</b>
-    <small>${dateLine(key)}${custom?'':' · '+recipes[id].minutes+' min'}</small></span>
+    <small>${dateLine(to)}${custom?'':' · '+recipes[id].minutes+' min'}</small></span>
     ${timeOnly?'':btn('switch','Change dish','plain')}</div>`;
-  const existing = m.agreed && !sameMeal(m.agreed,proposedMeal(id,time,cook,modal.name))
+  const existing = m.agreed && (moving || !sameMeal(m.agreed,proposedMeal(id,time,cook,modal.name)))
     ? empty('The current plan stays until '+people[partner()]+' agrees.') : '';
-  const unchanged = [m.agreed,m.pending].some(a=>sameMeal(a,proposedMeal(id,time,cook,modal.name)));
-  return dialogBody(title,item+options+serving+when+conflictLine(key,time)+(timeOnly?'':peoplePick)+existing,
+  const day = timeOnly&&m.agreed&&!m.pending ? dateRail(dayOf(to),'move')+(taken?empty('There’s already a plan for that meal.'):'') : '';
+  const unchanged = taken || !moving&&[m.agreed,m.pending].some(a=>sameMeal(a,proposedMeal(id,time,cook,modal.name)));
+  return dialogBody(title,item+options+day+serving+when+conflictLine(to,time)+(timeOnly?'':peoplePick)+existing,
     footer('Suggest to '+people[partner()],unchanged||!time||custom&&!modal.name.trim()),modal.planner?'back-day':'');
 }
 function removalSheet() {
@@ -112,6 +118,9 @@ function stockSheet() {
   const sources = source.map(s=>`<p class="hint">${esc(recipes[s.meal.id].name)} · ${(s.key.startsWith('shop:')?'Shopping only':dayName(dayOf(s.key)))} · ${units(id,s.count)}</p>`).join('');
   const unit = id==='eggs'?'eggs':id==='lemon'?'pcs':'g';
   const product = packLink(id);
+  const pack=products[id];
+  const add=site.rewe&&pack?.amount&&['eggs','g'].includes(pack.unit)?
+    btn('add-pack','+1 pack ('+pack.amount+' '+pack.unit+')','chip',pack.amount):'';
   const store = product ? link('https://www.rewe.de/shop/p/'+product[1],'REWE · '+product[0],'product') : '';
   if (id==='seasoning') return dialogBody(foods[id],sources+
     group('season','Salt and pepper',[['have','At home'],['buy','To buy'],['bought','Bought']],modal.season),footer('Save'));
@@ -121,7 +130,8 @@ function stockSheet() {
   return dialogBody(foods[id],sources + (need?'':empty('No longer needed for a planned meal.'))+
     (assumed?empty('Assumed at home. Enter your actual quantities to track this item.'):'')+
     field('held','Already at home',assumed?need:held)+ field('bought','Bought',bought)+
-    `<p id="balance" role="status"></p><div class="line">${btn('covered','Have enough','plain')}${store}</div>`,
+    (['sumac','paprika'].includes(id)?'<label class="line"><input type="checkbox" name="basic" '+(assumed?'checked':'')+'>Keep as a pantry basic</label>':'')+
+    `<p id="balance" role="status"></p><div class="line pack-tools">${add}${need?btn('covered','Have enough','plain'):''}${held||bought?btn('stock-empty','None left','plain'):''}${store}</div>`,
     footer('Save quantities'));
 }
 function manualSheet() {
@@ -139,9 +149,9 @@ function manualSheet() {
     footer(index===null?title:'Save',!text.trim()));
 }
 const modals = {
-  cooking:cookingReview,shopReview,
+  cooking:cookingReview,shopReview,stockReview,
   undoMeal:()=>dialogBody('Restore this meal?',empty('Groceries changed after cooking. Your current quantities will stay as they are. Check what’s left to buy after restoring the meal.'),footer('Restore meal and keep quantities')),
-  clearBought:()=>dialogBody('Clear '+home.extras.filter(x=>x.done).length+' bought items?',empty('Only checked manual items will be cleared. Pantry quantities, shopping requests and open items will stay.'),footer('Clear bought items')),
+  clearBought:()=>dialogBody('Clear '+home.extras.filter(x=>x.done).length+' bought extras?',empty('Only checked manual items will be cleared. Pantry quantities, shopping requests and open items will stay.'),footer('Clear bought extras')),
   captureRecipe:captureRecipe, draft:draftSheet, dishEdit:dishEditor, cover:coverSheet,
   card:cardSheet,
   discardEdits:()=>dialogBody('Discard your changes?',empty('These edits haven’t been saved.')+

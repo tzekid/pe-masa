@@ -85,6 +85,21 @@ static int meal_change(Request *r, J *meals) {
         }
         if ((a && !meal_diff(a, offer)) || (p && !meal_diff(p, offer)))
             return 400;
+        Str source = str(input, "from");
+        if (*source) {
+            J *old = get(meals, source), *was = get(old, "agreed");
+            if (a || p || ask || yes(m, "apart"))
+                return reject(r, "There’s already a plan for that meal.");
+            if (!slot_key(source) || source[11] != k[11] || strcmp(source, date_at(r->now, 0)) < 0 || !was ||
+                get(was, "cooked") || get(old, "pending") || (meal_diff(was, offer) & 1))
+                return reject(r, "That meal changed. Check the plan before moving it.");
+            MEMBERS (meals, it, other)
+                if (eq(str(get(get(VAL(other), "pending"), "from"), "key"), source))
+                    return reject(r, "There’s already a move waiting for an answer.");
+            put(offer, "from",
+                OBJ(K("key", S(source)), K("sequence", N(num(get(was, "calendar"), "sequence")))));
+        } else if (get(p, "from") && !(meal_diff(p, offer) & 1))
+            put(offer, "from", clone_json(get(p, "from")));
         if (ask)
             push(chat, OBJ(K("by", N(num(ask, "by"))), K("at", S(str(ask, "at"))), K("text", S(question))));
         J *prior = a ? a : p;
@@ -94,7 +109,8 @@ static int meal_change(Request *r, J *meals) {
         put(m, "pending", offer);
         del(m, "ask");
         put(m, "apart", B(false));
-        title = fmt("%s suggested %s", who, dish_title(offer));
+        title = *source ? fmt("%s suggested moving %s", who, dish_title(offer))
+                        : fmt("%s suggested %s", who, dish_title(offer));
         detail = description(offer);
         if (prior) {
             unsigned diff = meal_diff(prior, offer);
@@ -117,6 +133,9 @@ static int meal_change(Request *r, J *meals) {
             if (civil(day, str(p, "time")) < 0)
                 return reject(r, date_error);
             J *accepted = clone_json(p);
+            del(accepted, "from");
+            if (yes(a, "listed") && !(meal_diff(a, accepted) & 1))
+                put(accepted, "listed", B(true));
             put(accepted, "calendar", agreement(r));
             put(m, "agreed", accepted);
             title = fmt("%s agreed to %s", who, slot);
@@ -225,6 +244,14 @@ static int list_change(Request *r, J *h) {
     if (eq(op, "add-groceries")) {
         if (task)
             return 400;
+        Str source = str(c, "meal");
+        J *meal = get(get(get(h, "meals"), source), "agreed");
+        if (*source) {
+            if (!meal || !card_id(str(meal, "id")) || get(meal, "cooked") ||
+                num(get(meal, "calendar"), "sequence") != num(c, "sequence"))
+                return reject(r, "This recipe changed. Review it in your plans.");
+            put(meal, "listed", B(true));
+        }
         char *raw = own(strdup(str(c, "message"))), *state = NULL;
         size_t n = 0;
         Str first = "";
@@ -232,13 +259,32 @@ static int list_change(Request *r, J *h) {
             Str line = trim(s);
             if (!*line)
                 continue;
-            if (++n > 60 || len(a) >= 500)
+            if (++n > 60)
                 return reject(r, "Add up to 60 items at once, with up to 500 on the list.");
             if (!text_ok(line, 120))
                 return reject(r, "Keep each item to 120 characters.");
             if (n == 1)
                 first = line;
-            push(a, OBJ(K("id", S(token())), K("text", S(line)), K("who", N(r->actor)), K("done", B(false))));
+            // Reuse a completed line with a fresh identity for this trip.
+            J *again = NULL;
+            FOREACH (a, it, step, row)
+                if (!strcasecmp(str(row, "text"), line) && (!again || !yes(row, "done")))
+                    again = row;
+            if (again) {
+                if (yes(again, "done")) {
+                    put(again, "id", S(token()));
+                    put(again, "who", N(r->actor));
+                    put(again, "done", B(false));
+                } else
+                    continue;
+            } else {
+                if (len(a) >= 500)
+                    return reject(r, "Keep up to 500 items on the list.");
+                again =
+                    OBJ(K("id", S(token())), K("text", S(line)), K("who", N(r->actor)), K("done", B(false)));
+                push(a, again);
+            }
+            put(again, "recipe", meal ? S(str(meal, "id")) : NULL);
         }
         if (!n)
             return 400;
@@ -333,15 +379,64 @@ static int list_change(Request *r, J *h) {
         event(r, topic, task ? fmt("task:%s", id) : "groceries", title, detail);
     return 200;
 }
+// A mistaken Yes can be reopened while it is still the latest change.
+// Restore the proposal, any earlier agreement and the original shopping request.
+// Both cooks see the correction. Never synthesize a reply from the other cook.
+static int reopen_offer(Request *r, J *h) {
+    Str key = str(r->in, "key");
+    QUERY(q, "SELECT value FROM settings WHERE key='last-yes'");
+    J *saved = next(q) ? cj(q, 0) : NULL;
+    I batch = num(saved, "batch");
+    if (!saved || batch != r->rev - 1 || num(r->in, "batch") != batch || num(saved, "actor") != r->actor ||
+        num(saved, "until") < r->now || !eq(key, str(saved, "key")) || strcmp(key, date_at(r->now, 0)) < 0)
+        return reject(r, "The plan has moved on. Check it before making a change.");
+    J *m = get(get(h, "meals"), key), *a = get(m, "agreed"), *previous = clone_json(get(saved, "previous"));
+    if (!a || num(get(a, "calendar"), "sequence") != batch || get(m, "pending") || get(a, "cooked"))
+        return reject(r, "This meal changed. Check the latest plan.");
+    Str id = str(a, "id");
+    if (previous)
+        put(previous, "calendar", agreement(r));
+    put(m, "agreed", previous);
+    put(m, "before", clone_json(get(saved, "before")));
+    J *offer = clone_json(get(saved, "offer")), *from = get(offer, "from");
+    if (from) {
+        J *source = get(get(h, "meals"), str(from, "key")), *prior = clone_json(get(saved, "source"));
+        if (!source || !prior)
+            return reject(r, "Check the latest plan before reopening this move.");
+        put(prior, "calendar", agreement(r));
+        put(from, "sequence", N(r->rev));
+        put(source, "agreed", prior);
+        put(source, "before", clone_json(get(saved, "sourceBefore")));
+        MEMBERS (get(saved, "checks"), it, k)
+            put(get(get(h, "stock"), as_str(k)), "check", clone_json(VAL(k)));
+    }
+    put(m, "pending", offer);
+    put(h, "recent", clone_json(get(saved, "recent")));
+    if (get(saved, "shopping"))
+        put(get(h, "shoppingFor"), id, N(r->rev));
+    Str msg = fmt("%s reopened the %s suggestion", people[r->actor], slots[key[11] - '0']);
+    J *chat = get(m, "chat");
+    push(chat,
+         OBJ(K("event", S(msg)), K("by", N(r->actor)), K("at", S(stamp(r->now / 1000, "%H:%M", false)))));
+    retain(chat, 250);
+    event(r, "propose", key, msg,
+          previous ? fmt("Still agreed · %s", description(previous)) : "Waiting for a reply");
+    RUN("DELETE FROM settings WHERE key='last-yes'");
+    return 200;
+}
 static int house_change(Request *r, J *h) {
     J *c = r->in;
     Str op = str(c, "action");
+    stock_questions(h, r->now);
     Str oldest = date_at(r->now, -1);
     MEMBERS (get(h, "meals"), it, k)
         if (strcmp(as_str(k), oldest) < 0)
             yyjson_mut_obj_iter_remove(&it);
-    RUN("DELETE FROM settings WHERE key IN ('cleared','solo-cook') AND json_extract(value,'$.until')<?",
+    RUN("DELETE FROM settings WHERE key IN ('cleared','solo-cook','pantry:0','pantry:1','last-yes') AND "
+        "json_extract(value,'$.until')<?",
         INT(r->now));
+    if (IS(op, "check-stock", "use-stock", "restore-stock"))
+        return check_stock(r, h);
     if (IS(op, "cook", "uncook"))
         return reconcile(r, h);
     if (IS(op, "favourite", "shop-dish"))
@@ -358,17 +453,65 @@ static int house_change(Request *r, J *h) {
             if (num(get(VAL(rk), "needs"), id) > 0)
                 found = true;
         if (!found || !integer(get(v, "held"), 0, 99999) || !integer(get(v, "bought"), 0, 99999) ||
-            (yes(v, "assumed") && !IS(id, "seasoning", "fryingOil", "sunflower", "oil")))
+            (yes(v, "assumed") && !IS(id, "seasoning", "fryingOil", "sunflower", "oil", "sumac", "paprika")))
             return 400;
+        Str purchase = str(c, "purchase");
+        if (*purchase && !text_ok(purchase, 48))
+            return 400;
+        J *check = get(get(get(h, "stock"), id), "check");
+        I left = num(v, "held") + num(v, "bought");
+        if (!left || yes(v, "assumed"))
+            check = NULL;
+        else if (num(check, "amount") > left)
+            put(check, "amount", N(left));
         put(get(h, "stock"), id,
-            OBJ(K("held", N(num(v, "held"))), K("bought", N(num(v, "bought"))),
+            OBJ(K("purchase", *purchase ? S(purchase) : NULL), K("counted", S(date_at(r->now, 0))),
+                K("check", clone_json(check)), K("held", N(num(v, "held"))), K("bought", N(num(v, "bought"))),
                 K("assumed", B(yes(v, "assumed")))));
         return 200;
     }
     if (IS(op, "add-task", "add-groceries", "tick", "insert", "delete", "put", "clear"))
         return list_change(r, h);
+    if (eq(op, "reopen"))
+        return reopen_offer(r, h);
+    J *saved = NULL;
+    if (eq(op, "accept")) {
+        Str key = str(c, "key");
+        J *m = get(get(h, "meals"), key), *offer = get(m, "pending");
+        saved = OBJ(K("key", S(key)), K("actor", N(r->actor)), K("batch", N(r->rev)),
+                    K("until", N(r->now + 30000)), K("offer", clone_json(offer)),
+                    K("previous", clone_json(get(m, "agreed"))), K("before", clone_json(get(m, "before"))),
+                    K("recent", clone_json(get(h, "recent"))),
+                    K("shopping", clone_json(get(get(h, "shoppingFor"), str(offer, "id")))));
+    }
+    // A move is one agreement. Compare both slots, leave both conversations
+    // intact, and carry the purchase over only when the old dinner still matches.
+    J *from = get(get(saved, "offer"), "from");
+    if (from) {
+        Str key = str(from, "key");
+        J *source = get(get(h, "meals"), key), *old = get(source, "agreed");
+        if (!old || get(old, "cooked") || get(source, "pending") ||
+            num(get(old, "calendar"), "sequence") != num(from, "sequence"))
+            return reject(r, "That dinner changed. Pass on the move and suggest a new meal.");
+        if (yes(old, "listed"))
+            put(get(get(get(h, "meals"), str(c, "key")), "pending"), "listed", B(true));
+        put(saved, "source", clone_json(old));
+        put(saved, "sourceBefore", clone_json(get(source, "before")));
+        del(source, "agreed");
+        del(source, "before");
+        J *checks = obj();
+        MEMBERS (get(h, "stock"), it, k) {
+            J *check = get(VAL(k), "check");
+            if (eq(str(check, "key"), key)) {
+                put(checks, as_str(k), clone_json(check));
+                del(VAL(k), "check");
+            }
+        }
+        put(saved, "checks", checks);
+    }
     int rc = meal_change(r, get(h, "meals"));
     if (rc == 200 && eq(op, "accept")) {
+        RUN("INSERT OR REPLACE INTO settings VALUES('last-yes',?)", TXT(json(saved)));
         Str id = str(get(get(get(h, "meals"), str(c, "key")), "agreed"), "id");
         if (get(h, "shoppingFor"))
             del(get(h, "shoppingFor"), id);

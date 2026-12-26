@@ -7,15 +7,83 @@ function finishLocal(id){
   if(tasting(id)&&draftFor(id)?.state==='ready')return openDraft(id,true);
   closeSheet();
 }
-// A past plan is a question, never evidence that food was used.
-function yesterdayCooking(){
-  return onDay(shift(today(),-1)).map(key=>{
-    const {agreed:a,pending}=thread(key);
-    if(!a||pending||a.cooked||!Object.keys(recipes[a.id]?.needs||{}).some(food=>{
-      const v=stockFor(food);return !v.assumed&&v.held+v.bought>0;
-    }))return '';
-    return btn('yesterday-cooked','Cooked '+esc(recipes[a.id].name)+' yesterday? Check amounts','plain wide',key);
+// Only the saved count is known for sure. Show the planned use separately.
+function stockChecks(){
+  return Object.keys(foods).filter(id=>stockFor(id).check);
+}
+function checkContext(ids){
+  if(ids.some(id=>stockFor(id).check.review))return 'Saved amounts';
+  const firstCheck=stockFor(ids[0]).check;
+  if(!firstCheck.key||ids.some(id=>stockFor(id).check.key!==firstCheck.key))return 'Recent meals';
+  const date=dayOf(firstCheck.key);
+  return (date===shift(first,-1)?'Yesterday':stamp(date))+' · '+esc(firstCheck.dish);
+}
+// The normal list contains definite shortages. Show the difference if all
+// the uncertain amounts were used, without committing either scenario.
+function mayNeed(rows){
+  return stockChecks().map(id=>{
+    const {check}=stockFor(id),row=rows[id];
+    const n=Math.min(row.need-row.left,Math.max(0,(check.review?onHand(id):check.amount)-row.extra));
+    return n?quantity(id,n):'';
+  }).filter(Boolean);
+}
+function shoppingText(){
+  const rows=groceries(),lines=remaining(rows),possible=mayNeed(rows);
+  if(possible.length)lines.push('','Check at home before buying',...possible);
+  return lines.join('\n');
+}
+function stockPrompt(compact=false){
+  const ids=stockChecks();
+  if(!ids.length)return '';
+  const count=ids.length===1?'1 ingredient':ids.length+' ingredients';
+  const names=ids.slice(0,2).map(id=>esc(foods[id])).join(', ')+(ids.length>2?' + '+(ids.length-2)+' more':'');
+  const possible=compact?[]:mayNeed(groceries());
+  const hint=possible.length?'You may need'+
+    '<span class="check-amounts">'+possible.map(x=>'<span>'+esc(x)+'</span>').join('')+'</span>':names;
+  return btn('check-stock',icon('bag',21)+'<span><small>'+checkContext(ids)+'</small><b>Check '+count+'</b>'+
+    (compact?'':'<span>'+hint+'</span>')+'</span>'+icon('right',18),'stock-prompt'+(compact?' compact-check':''));
+}
+function onHand(id){
+  const s=stockFor(id);
+  return s.assumed?0:s.held+s.bought;
+}
+function stockReview(){
+  const {id,ids}=modal;
+  const review=!id&&ids.some(food=>stockFor(food).check.review);
+  const rows=ids.map(food=>{
+    const total=onHand(food);
+    const count=Math.min(total,id?recipes[id].needs[food]:stockFor(food).check.amount);
+    const suffix=units(food,1).endsWith(' g')?' g':'';
+    return '<label class="line stock-field"><span>'+esc(foods[food])+'<small>'+total+suffix+' recorded · <output>'+ (total-count)+suffix+' left</output></small></span>'+
+      '<span><input type="number" inputmode="numeric" name="'+food+'" aria-label="'+esc(foods[food])+' used'+(suffix?' in grams':'')+'" min="0" max="'+total+'" value="'+count+'" data-unit="'+suffix+'" required> '+suffix+'</span></label>';
   }).join('');
+  return dialogBody('What did you use?',kicker(id?esc(recipes[id].name):checkContext(ids))+
+    empty(review?'Some counts are a week old or undated. Enter what you used since the last count. Keep the amounts if nothing changed.':'These are the planned amounts. Adjust what you used, or keep everything if you skipped the meal.')+
+    rows+(purchases.length?empty('Sync your purchases before updating groceries.'):'')+
+    btn('keep-stock',id?'Finish without changing groceries':'Nothing used · keep everything','plain wide','',!id&&purchases.length?'disabled':''),
+    footer('Update groceries',!!purchases.length));
+}
+document.addEventListener('input',e=>{
+  const field=e.target;
+  if(!field.matches('.stock-field input[data-unit]'))return;
+  const left=field.max-field.valueAsNumber;
+  field.closest('label').querySelector('output').textContent=field.validity.valid?left+field.dataset.unit+' left':'Check amount';
+});
+function saveStockReview(fields){
+  if(waitingReview)return;
+  const {id,ids}=modal;
+  if(id&&!fields)return finishLocal(id);
+  if(purchases.length)return;
+  const used=Object.fromEntries(ids.map(food=>[food,fields?Number(fields.namedItem(food).value):0]));
+  const action=id?'use-stock':'check-stock';
+  commit({action,id,used,day:home.stockDay},()=>{
+    const batch=home.revision;
+    if(id)finishLocal(id);
+    render();
+    notify(Object.values(used).some(Boolean)?'Groceries updated':'Amounts kept',()=>{
+      commit({action:'restore-stock',batch},()=>{render();notify('Previous amounts restored')});
+    },'Undo',true);
+  });
 }
 function reviewCooking(id,chosen){
   if(tasting(id)||!Object.keys(recipes[id].needs).length)return finishLocal(id);
@@ -26,7 +94,11 @@ function reviewCooking(id,chosen){
     return eligible&&m.agreed?.id===id&&!m.agreed.cooked&&!m.pending;
   }).sort();
   if(!chosen&&home.shoppingFor?.[id])keys.push('shopping');
-  if(!keys.length)return finishLocal(id);
+  if(!keys.length){
+    const ids=Object.keys(recipes[id].needs).filter(food=>onHand(food));
+    if(!ids.length)return finishLocal(id);
+    return show({type:'stockReview',ids,id,parent:modal});
+  }
   const key=keys.includes(activeKey)&&screenTab!=='Recipes'?activeKey:keys.find(k=>dayOf(k)===today())||keys[0];
   show({type:'cooking',id,key,keys,parent:modal});
 }
@@ -69,7 +141,7 @@ function undoCooking(key,keepCounts=false){
   if(!done)return;
   if(!keepCounts&&Object.entries(done).some(([food,row])=>{
     const v=stockFor(food);
-    return v.held!==row.held||v.bought!==row.bought||v.assumed;
+    return v.held!==row.held||v.bought!==row.bought||v.assumed||JSON.stringify(v.check)!==JSON.stringify(row.check);
   }))return show({type:'undoMeal',key});
   commit({...cookMessage('uncook',key),keepCounts},()=>{
     render();notify(keepCounts?'Meal restored · current quantities kept':'Meal and groceries restored');

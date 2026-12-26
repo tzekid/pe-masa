@@ -998,7 +998,23 @@ body.keyboard-open .foot:has([data-do=draft-publish]){display:none}
 #device-offer{display:flex;align-items:center;justify-content:center;gap:4px;padding-block:12px;margin:auto;font-size:.92rem}
 #device-offer button:last-child{white-space:nowrap;padding-inline:14px;color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 #device-offer button:first-child{padding-inline:10px}
-.cooked-now{border-top:1px solid var(--line);border-radius:0;font-size:.92rem}
+.cook-tools{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:4px;border-bottom:1px solid var(--line)}
+.cook-tools .plain{font-size:.92rem;min-height:44px;padding-inline:5px}
+.stock-prompt{width:100%;display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:14px 16px;margin-block:12px;background:var(--honey);border:1px solid #efd49a;border-radius:18px;text-align:left;color:var(--ink)}
+.stock-prompt>span{display:grid;min-width:0;gap:2px;flex:1}
+.stock-prompt small,.stock-prompt span span{font-size:.87rem;font-weight:600;color:#714331;overflow-wrap:anywhere}
+.stock-prompt b,.stock-prompt svg{color:var(--deep)}
+.stock-prompt svg{flex-shrink:0}
+.stock-prompt.compact-check{margin-block:0 12px;padding:9px 14px}
+.lists .compact-check{margin-top:10px}
+.stock-field output{color:var(--deep);font-weight:730}
+.stock-field>span:last-child{flex:none}
+@media(hover:hover){.stock-prompt:hover{background:#ffedb4}}
+@media(max-width:739px){
+ .day-focus:has(.stock-prompt) .invite .photo{height:clamp(72px,13svh,122px)}
+ .cook-tools .plain{font-size:.89rem}
+}
+@media(max-width:374px){.cook-tools svg{display:none}.stock-field input{width:75px}}
 .cook-again{margin-top:8px}
 .cook-again summary{color:var(--berry);font-weight:700;cursor:pointer;padding:12px}
 .cook-again button{width:100%;text-align:left}
@@ -1023,3 +1039,20 @@ body.keyboard-open .foot:has([data-do=draft-publish]){display:none}
 .tick.saving span{background:var(--gold);color:var(--ink);border-color:#b48126}
 .save-progress{font-size:.92rem;font-weight:650;color:var(--deep);white-space:nowrap}
 .modal-head:has(.save-progress){flex-wrap:wrap}
+
+.check-purchase{border-radius:16px;background:var(--honey);padding:14px;margin:12px 0}
+.check-purchase{overflow-wrap:anywhere}
+.check-purchase p{margin:4px 0;font-size:.94rem}
+.check-purchase>div{display:flex;flex-wrap:wrap;gap:4px 12px}
+.check-purchase button{font-size:.92rem}
+
+.pack-tools{flex-wrap:wrap;gap:6px 12px}
+.pack-tools .chip{flex:1 0 auto;min-height:44px}
+.pack-tools .product{display:flex;align-items:center;min-height:44px}
+.stock-prompt .check-amounts{display:grid;gap:4px;margin-top:3px}
+.stock-prompt .check-amounts span{font-size:.93rem;font-weight:700;color:var(--ink)}
+.pending-plan{display:flex;width:100%;text-align:left;align-items:center;justify-content:space-between;margin:10px 0;padding:10px 14px;border-radius:16px;background:var(--oat);color:var(--deep);font-size:.94rem;overflow-wrap:anywhere}
+.pending-plan small{display:block;color:var(--muted);font-weight:600}
+.stale.line{flex-wrap:wrap;gap:4px 8px}
+.stale.line>span{flex:1 1 130px}
+.stale.line button{min-height:44px;min-width:44px}

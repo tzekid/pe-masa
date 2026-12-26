@@ -73,7 +73,9 @@ function basketSheet(){
     btn('basket-send',icon('bag')+'Open in the shopping browser','secondary wide','',modal.sending?'disabled':'')+remoteHint:'';
   const match=status==='idle'&&site.matching?
     btn('match-products','Suggest matches','secondary wide')+empty('Share unchecked list items with the external matcher to find REWE products.'):'';
-  return dialogBody('Shop at REWE',empty('Check pack sizes and add products at REWE.')+summary+match+
+  const possible=mayNeed(groceries());
+  const check=possible.length?empty('Check at home first. You may also need '+esc(possible.join(', '))+'.'):'';
+  return dialogBody('Shop at REWE',check+empty('Check pack sizes and add products at REWE.')+summary+match+
     (choices?panelHead('Choose a product')+choices:'')+
     (ready?panelHead('Suggested products','<small id="packCount">'+openedLabel(result)+'</small>')+ready:'')+
     empty('Links don’t check items off.')+(action?'<details class="remote-shop" '+(modal.summary?'open':'')+'><summary>Shopping on your Mac</summary>'+action+'</details>':''),

@@ -4,8 +4,8 @@ const postJSON=(path,body)=>fetch(path,{method:'POST',headers:{'Content-Type':'a
   signal:AbortSignal.timeout(14000),body:JSON.stringify(body)});
 function applyUpdate(state) {
   if (state.actor!==home.actor) {location.replace('/');return false}
-  if (state.revision<home.revision || state.revision===home.revision&&state.seen<=home.seen) return false;
-  const dataChanged=state.revision!==home.revision;
+  if (state.revision<home.revision || state.revision===home.revision&&state.seen<=home.seen&&state.stockDay===home.stockDay) return false;
+  const dataChanged=state.revision!==home.revision||state.stockDay!==home.stockDay;
   home=state;indexCards();
   if(dataChanged){delta='';if(!retainUndo)notify()}
   updateBell();
@@ -30,16 +30,16 @@ function reviewNotice(){
     affected=waitingReview || !!(modal.version && deferred.updates.some(u=>u.rev>home.revision && u.target==='place:'+modal.id && !['placeReply','placeHeart'].includes(u.kind)));
   }else if(type==='editor'||type==='remove'||type==='planner'){
     const key=modal.key||(type==='planner'?modal.date+'/'+modal.slot:activeKey);
-    affected=!same(home.meals[key],deferred.meals[key]);
-  }else if(['cooking','shopReview','clearBought','undoMeal'].includes(type)){
+    affected=!same(home.meals[key],deferred.meals[key])||modal.to&&!same(home.meals[modal.to],deferred.meals[modal.to]);
+  }else if(['cooking','stockReview','shopReview','clearBought','undoMeal'].includes(type)){
     affected=!same(home.stock,deferred.stock)||!same(home.meals,deferred.meals)||!same(home.extras,deferred.extras)||!same(home.shoppingFor,deferred.shoppingFor)||!same(home.book,deferred.book);
   }else if(type==='manual')affected=!same(home[modal.kind],deferred[modal.kind]);
   else if(type==='stock')affected=!same(home.stock[modal.id],deferred.stock[modal.id])||!same(home.meals,deferred.meals);
   else if(type==='basket')affected=!same(home.stock,deferred.stock)||!same(home.extras,deferred.extras)||!same(home.meals,deferred.meals);
   if(!affected&&!waitingReview)return;
-  if(['cooking','shopReview','clearBought','undoMeal'].includes(type)||type==='editor'||type==='card'||type==='removeCard'||(type==='dishEdit'&&!tasting(modal.id))){
+  if(['cooking','stockReview','shopReview','clearBought','undoMeal'].includes(type)||type==='editor'||type==='card'||type==='removeCard'||(type==='dishEdit'&&!tasting(modal.id))){
     waitingReview=true;
-    sheet.querySelectorAll('.foot button.primary,[data-do=finish-only]').forEach(button=>button.disabled=true);
+    sheet.querySelectorAll('.foot button.primary,[data-do=finish-only],[data-do=keep-stock]').forEach(button=>button.disabled=true);
   }
   if(draft){
     for(const node of sheet.querySelectorAll('button.primary, [data-do=o-select], [data-do=o-switch], [data-do=o-add]'))node.disabled=true;
@@ -55,7 +55,7 @@ function reviewNotice(){
 function receive(state){
   if (state.revision<home.revision)return;
   if (state.actor!==home.actor){location.replace('/');return}
-  if(state.revision===home.revision){applyUpdate(state);return}
+  if(state.revision===home.revision&&state.stockDay===home.stockDay){applyUpdate(state);return}
   if(!working&&modal?.type==='notes'){
     const m=modal,prior=home.notes?.[m.target.slice(7)];
     newNotice(state,home.revision);
@@ -85,7 +85,7 @@ function receive(state){
   }
   // Refresh only the rows while the quick-add field owns focus. A full
   // redraw interrupts typing and deferring reverts the just-saved checkbox.
-  if(!working&&!sheet.open&&screenTab==='Lists'&&listTab==='Tasks'&&document.activeElement?.matches('#quickAdd textarea')){
+  if(!working&&!sheet.open&&screenTab==='Lists'&&document.activeElement?.matches('#quickAdd textarea')){
     if(deferred?.revision>state.revision)state=deferred;
     deferred=null;
     if(applyUpdate(state))refreshLists();
@@ -125,9 +125,11 @@ function wake(){
   if(!navigator.onLine){failures=1;syncLabel.textContent='Offline · Purchases will sync when you reconnect.';return}
   nextPoll=setTimeout(refresh,20);
 }
+let refreshDay=false;
 async function refresh(){
   if(document.hidden)return;
   if(!sheet.open&&today()!==first){
+    refreshDay=true;
     first=today();days=Array.from({length:7},(_,i)=>shift(first,i));
     if(screenTab==='Today'||screenTab==='Week')go('Today');
     else if(screenTab==='Lists')refreshLists();
@@ -138,7 +140,7 @@ async function refresh(){
   let delay=100;
   const cutoff=setTimeout(()=>request.abort(),30000);
   try{
-    const immediate=pendingRev>current.revision||failures>0;
+    const immediate=pendingRev>current.revision||failures>0||refreshDay;
     const res=await fetch(immediate?'/api/state':'/api/state?wait=1',{headers:{'X-Household-Version':[current.actor,current.revision,current.seen].join('-')},signal:request.signal,cache:'no-store'});
     if(controller!==request)return;
     if([401,403].includes(res.status)){location.replace('/');return}
@@ -147,6 +149,7 @@ async function refresh(){
       const data=await res.json();
       if(controller!==request)return;
       if(immediate&&pendingRev>data.revision)pendingRev=0;
+      refreshDay=false;
       receive(data);
     }
     failures=0;syncLabel.textContent='';
@@ -169,12 +172,16 @@ function canMerge(change,old,fresh){
     const item=fresh.tasks.find(t=>t.id===change.id);
     return !!item&&item.done===change.expected&&same(item,old.tasks[change.index]);
   }
+  if(change.action==='restore-stock')return true;
+  if(['check-stock','use-stock'].includes(change.action))return same(old.stock,fresh.stock)&&old.stockDay===fresh.stockDay&&same(old.book,fresh.book);
   if(['cook','uncook'].includes(change.action))return change.key!=='shopping'&&same(old.stock,fresh.stock)&&same(old.meals[change.key],fresh.meals[change.key]);
   if(change.action==='favourite')return same(old.book,fresh.book)&&same(old.favourites,fresh.favourites);
   if(change.action==='shop-dish')return same(old.book,fresh.book)&&same(old.shoppingFor,fresh.shoppingFor)&&
     same(old.stock,fresh.stock)&&same(old.meals,fresh.meals);
   if(change.action==='clear-bought')return same(old.extras,fresh.extras);
   if(change.action==='restore-bought')return true; // server verifies batch, actor, time and space
+  const from=change.proposal?.from||old.meals[change.key]?.pending?.from?.key;
+  if(from&&!same(old.meals[from],fresh.meals[from]))return false;
   if(change.key)return same(old.meals[change.key],fresh.meals[change.key])&&same(old.book,fresh.book);
   if(change.action?.startsWith('card.'))return same(old.book,fresh.book)&&same(old.meals,fresh.meals);
   if(change.kind)return same(old[change.kind],fresh[change.kind]);
@@ -192,9 +199,9 @@ async function commit(change,after=()=>render()){
   (sheet.open?sheet.querySelector('.modal-head'):saving)?.append(feedback);
   clearTimeout(nextPoll);controller?.abort();controller=null;
   try {
-    // Finish just the in-flight task before this edit. The remaining taps
-    // use stable task IDs and resume on the revision returned by this save.
-    if(ticking)await ticking;
+    // A held task must not block an answer. Both writes use the household
+    // revision. On a conflict, retry only the same task or unchanged offer.
+    if(ticking&&!['accept','reopen'].includes(change.action))await ticking;
     let source=deferred?.revision>home.revision&&canMerge(change,home,deferred)?deferred:home;
     for(let attempt=0;attempt<2;attempt++){
       const request={...change,revision:source.revision,actor:home.actor};

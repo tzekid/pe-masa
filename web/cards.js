@@ -96,6 +96,11 @@ function missingLines(id){
     present.add(key);return true;
   });
 }
+function addRecipeLines(id,key,done){
+  const lines=missingLines(id),meal=key&&thread(key).agreed;
+  if(lines.length)commit({action:'add-groceries',kind:'extras',message:lines.join('\n'),
+    ...(meal?{meal:key,sequence:meal.calendar.sequence}:{})},done);
+}
 function cardAction(action,id){
   const r=home.book?.[id];
   if(action==='card-edit'){
@@ -114,8 +119,8 @@ function cardAction(action,id){
     commit({action:'card.remove',id,version:modal.version},()=>go('Recipes'));return;
   }
   if(action==='card-items'){
-    const lines=missingLines(id);
-    if(lines.length)commit({action:'add-groceries',kind:'extras',message:lines.join('\n')},()=>{
+    const key=days.flatMap(onDay).find(k=>thread(k).agreed?.id===id&&!thread(k).agreed.cooked&&!thread(k).agreed.listed);
+    addRecipeLines(id,key,()=>{
       repaintAfterSheet=true;show();
     });
   }

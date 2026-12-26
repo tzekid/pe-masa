@@ -11,6 +11,7 @@ const stamp = date => new Date(date).toLocaleDateString('en-GB',{weekday:'short'
 const dayOf = key => key.slice(0,10);
 const slotOf = key => Number(key.slice(-1));
 const dayName = date => date === first ? 'Today' : date === days[1] ? 'Tomorrow' : stamp(date);
+const soon = date => date === first ? 'today' : date === days[1] ? 'tomorrow' : stamp(date);
 let first = today();
 let days = Array.from({length:7},(_,i) => shift(first,i));
 

@@ -57,7 +57,7 @@ function requestTitle(key,meal) {
 function changeLinks(m) {
   const own = m.pending?.by === home.actor;
   const reject = m.pending ? own?'Withdraw':m.agreed?'Keep '+m.agreed.time:'Pass' : 'Cancel';
-  return `<div class="minor">${btn('time','Change time')}${btn('edit','Edit meal')}${btn('remove',reject)}</div>`;
+  return `<div class="minor">${btn('time',m.agreed&&!m.pending?'Time or day':'Change time')}${btn('edit','Edit meal')}${btn('remove',reject)}</div>`;
 }
 function beforeChange(m) {
   if (!m.pending || !m.agreed) return '';
@@ -97,6 +97,10 @@ function proposalWords(key,p,previous){
     title=first?('Change '+slots[slotOf(key)].toLowerCase()+'?'):requestTitle(key,p);
     accept=who&&(!previous||diff.some(row=>row[0]==='Who'))?'Yes, I’ll handle it':first?'Yes to changes':'Yes, '+p.time;
   }
+  if(p.from){
+    title='Move '+esc(mealName(p))+' to '+soon(dayOf(key))+'?';accept='Yes, move it';
+    diff.unshift(['Day',dayName(dayOf(p.from.key)),dayName(dayOf(key))]);
+  }
   if(own)title=esc(mealName(p));
   const changes=diff.map(([k,a,b])=>`<div><span>${k}</span><span>${esc(a)} <span aria-label="to">→</span> <b>${esc(b)}</b></span></div>`).join('');
   return {title,accept,changes:changes?'<div class="diff">'+changes+'</div>':'',describe:!own&&(p.id==='custom'?!!first:first==='Time'||first==='Amount'||first==='Cook'||diff.length>1||(!previous&&p.cook!==p.by))};
@@ -117,20 +121,26 @@ function invitation(key,m) {
   const timeline=dateLine(key,meal);
   const by=pending ? (own ? 'Waiting for '+people[partner()] : people[meal.by]+(words.changes?' proposes':' asks'))+' · '+dateLine(key) : 'Agreed · '+timeline;
   const badge = pending ? avatar(meal.by) : '<span class="avatar agreed">'+icon('check',16)+'</span>';
+  const movedTo=pending?null:days.flatMap(onDay).find(k=>thread(k).pending?.from?.key===key);
   const later=dayOf(key)!==first;
   const shopFirst=!pending&&!custom&&!meal.cooked&&(later||cook===partner());
-  const review=!pending&&!custom&&!meal.cooked&&personal(id)&&missingLines(id).length;
-  const left=shopFirst?remaining(groceries()).length:0;
-  const shopLabel=left?'See what to buy · '+left:purchases.length?'Check pending purchases':'Groceries · All covered';
+  const review=!pending&&!custom&&!meal.cooked&&!meal.listed&&personal(id)&&missingLines(id).length;
+  const rows=shopFirst?groceries():{};
+  const left=Object.values(rows).filter(r=>r.left&&!inCart(r.id)&&r.source.some(s=>s.key===key)).length;
+  const outstanding=shopFirst?remaining(rows).length:0;
+  const uncertain=Object.keys(recipes[id]?.needs||{}).some(food=>stockFor(food).check);
+  const shopLabel=uncertain?'Check what’s left':left?'See what to buy · '+left:
+    purchases.length?'Check pending purchases':outstanding?'Shopping list · '+outstanding+' left':
+    stockChecks().length?'Check groceries':'Groceries · All covered';
   const call = meal.cooked ? btn('uncook','Cooked · Undo','secondary wide',key) : shopFirst ?
     review?cookbook(id,icon('bag',20)+'Review ingredients','primary wide'):btn('shopping',icon('bag',20)+shopLabel,'primary wide') : own ? '' : pending
     ? btn('yes',icon('check',22)+words.accept,'primary wide')
     : custom?'':cookbook(id,icon('recipes')+'Start cooking','primary wide',true);
   const quickFinish=!pending&&!custom&&!meal.cooked&&!later&&Object.keys(recipes[id].needs).length
-    ?btn('cooked-now','Mark as cooked','plain wide cooked-now',id):'';
+    ?btn('cooked-now','Mark as cooked','plain cooked-now',id):'';
   const lead=meal.cooked?'Cooked':pending ? (words.describe ? esc(mealName(meal))+' · '+time : (custom?'At ':'Serve at ')+time) : custom?'Agreed for '+time:'Start at '+startTime(meal);
-  const groceriesLink = shopFirst?cookbook(id,'Start cooking','plain wide',true):review?cookbook(id,'Review ingredients','shopping'):!pending && !custom ? btn('shopping',
-    icon('bag',22)+`<span><b>Groceries</b><small>${esc(delta || listSummary())}</small></span>`+icon('right',19),'shopping') : '';
+  const groceriesLink = shopFirst?'':review?cookbook(id,'Review ingredients','shopping'):!pending && !custom ? btn('shopping',
+    icon('bag',22)+`<span><b>Groceries</b><small>${esc(stockChecks().length?listSummary():delta||listSummary())}</small></span>`+icon('right',19),'shopping') : '';
   return `<article class="invite ${pending?'pending':'settled'}${words?.changes || m.agreed && pending?' changing':''}">
     ${custom?'<div class="custom-meal">'+art('bistro')+'</div>':mealPhoto(id,pending)}
     <div class="letter">
@@ -141,7 +151,9 @@ function invitation(key,m) {
       ${beforeChange(m)}
       ${pending?conflictLine(key,meal.time,true):''}
       ${call}
-      ${meal.cooked?'':changeLinks(m)}${quickFinish}
+      ${shopFirst||quickFinish?'<div class="cook-tools">'+(shopFirst?cookbook(id,icon('recipes',17)+'Start cooking','plain',true):'')+quickFinish+'</div>':''}
+      ${movedTo?btn('open','Move to '+soon(dayOf(movedTo))+' suggested'+icon('right',16),'plain wide',movedTo):''}
+      ${meal.cooked?'':changeLinks(m)}
       ${own?btn('settings',icon('bell',17)+'Get notified when '+people[partner()]+' replies','reply-alert','',offerReplyAlert()?'':'hidden'):''}
     </div>
     ${groceriesLink}
@@ -228,7 +240,7 @@ function schedule(){
   const focus=tripKey?outingView(o):mealView(activeKey);
   const inRange=days.includes(date);
   const header=inRange?top+(!wide.matches?dateRail(date):'')+dayStrip(date):btn('week',icon('back',17)+'Our week','back');
-  return `<div class="schedule">${!week||wide.matches?'<div class="day-focus">'+header+replyQueue(tripKey?'outing:'+tripKey:activeKey)+focus+(!wide.matches?dueTasks(date):'')+'</div>':''}${week||wide.matches?agenda():''}</div>`;
+  return `<div class="schedule">${!week||wide.matches?'<div class="day-focus">'+header+taskIssues()+stockPrompt(true)+replyQueue(tripKey?'outing:'+tripKey:activeKey)+focus+(!wide.matches?dueTasks(date):'')+'</div>':''}${week||wide.matches?agenda():''}</div>`;
 }
 let nutritionOpen=false,recipeSort='usual';
 function recipesView() {

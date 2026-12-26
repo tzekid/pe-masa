@@ -1,6 +1,72 @@
 #pragma once
 #include "domain.h"
 
+static void deduct(J *v, I count) {
+    I held = num(v, "held"), bought = num(v, "bought");
+    I from_home = count < held ? count : held;
+    I left = held + bought - count;
+    put(v, "held", N(held - from_home));
+    put(v, "bought", N(bought - (count - from_home)));
+    J *check = get(v, "check");
+    if (!left)
+        del(v, "check");
+    else if (num(check, "amount") > left)
+        put(check, "amount", N(left));
+}
+
+// Update only the foods shown on the sheet. Keep one short-lived undo per
+// cook. A partner's newer count must never be overwritten by that undo.
+static int check_stock(Request *r, J *h) {
+    J *c = r->in, *stock = get(h, "stock"), *used = get(c, "used");
+    Str op = str(c, "action"), cache = fmt("pantry:%d", r->actor);
+    if (eq(op, "restore-stock")) {
+        QUERY(q, "SELECT value FROM settings WHERE key=?", TXT(cache));
+        J *last = next(q) ? cj(q, 0) : NULL;
+        if (!last || num(last, "until") < r->now || num(c, "batch") != num(last, "batch"))
+            return reject(r, "This undo expired. Check your groceries.");
+        MEMBERS (get(last, "after"), it, k) {
+            Str food = as_str(k);
+            if (!yyjson_mut_equals(VAL(k), get(stock, food)))
+                return reject(r, "Groceries changed. Your newer amounts are safe.");
+            put(stock, food, clone_json(get(get(last, "before"), food)));
+        }
+        RUN("DELETE FROM settings WHERE key=?", TXT(cache));
+        return 200;
+    }
+    bool check = eq(op, "check-stock");
+    Str id = str(c, "id");
+    J *dish = card_id(id) ? get(get(h, "book"), id) : get(recipes, id);
+    if (!yyjson_mut_is_obj(used) || (!check && !dish))
+        return 400;
+    if (!eq(str(c, "day"), date_at(r->now, 0)))
+        return reject(r, "The day changed. Reopen groceries.");
+    J *before = obj(), *after = obj();
+    MEMBERS (stock, it, k) {
+        Str food = as_str(k);
+        J *v = VAL(k);
+        if (check ? !get(v, "check") : !get(get(dish, "needs"), food))
+            continue;
+        I held = num(v, "held"), bought = num(v, "bought"), available = held + bought;
+        if (!available || yes(v, "assumed"))
+            continue;
+        if (!integer(get(used, food), 0, available))
+            return reject(r, "Check your current amounts.");
+        I count = num(used, food);
+        put(before, food, clone_json(v));
+        deduct(v, count);
+        put(v, "counted", S(date_at(r->now, 0)));
+        if (check)
+            del(v, "check");
+        put(after, food, clone_json(v));
+    }
+    if (!yyjson_mut_obj_size(after) || yyjson_mut_obj_size(after) != yyjson_mut_obj_size(used))
+        return reject(r, "Your list changed. Check groceries again.");
+    J *batch =
+        OBJ(K("before", before), K("after", after), K("batch", N(r->rev)), K("until", N(r->now + 30000)));
+    RUN("INSERT OR REPLACE INTO settings VALUES(?,?)", TXT(cache), TXT(json(batch)));
+    return 200;
+}
+
 // Complete one agreement or one shopping request. Quantities and the end of demand
 // must share the same transaction, including when both cooks tap Finish.
 static int reconcile(Request *r, J *h) {
@@ -28,7 +94,7 @@ static int reconcile(Request *r, J *h) {
         a = get(m, "agreed");
         done = get(a, "cooked");
         I seq = num(get(a, "calendar"), "sequence");
-        if (!a || get(m, "pending") || !eq(str(a, "id"), id) || !!done != undo ||
+        if (!a || yes(a, "askedStock") || get(m, "pending") || !eq(str(a, "id"), id) || !!done != undo ||
             !integer(get(c, "sequence"), seq, seq))
             return reject(r, "That meal changed. Check the plan before updating groceries.");
     }
@@ -47,6 +113,13 @@ static int reconcile(Request *r, J *h) {
                 continue;
             if (held != num(row, "held") || bought != num(row, "bought") || yes(v, "assumed"))
                 return reject(r, "Quantities changed since cooking. Check groceries before undoing.");
+            if (get(v, "check") || get(row, "check")) {
+                if (!get(v, "check") || !get(row, "check") ||
+                    !yyjson_mut_equals(get(v, "check"), get(row, "check")))
+                    return reject(r, "Stock was reviewed since cooking. Keep current amounts.");
+            }
+            put(v, "counted", clone_json(get(row, "priorDate")));
+            put(v, "check", clone_json(get(row, "priorCheck")));
             put(v, "held", N(held + num(row, "fromHome")));
             put(v, "bought", N(bought + num(row, "fromShop")));
         } else {
@@ -56,13 +129,17 @@ static int reconcile(Request *r, J *h) {
             if (!count)
                 continue;
             I from_home = count < held ? count : held, from_shop = count - from_home;
+            J *previous_check = clone_json(get(v, "check"));
+            J *prior_date = clone_json(get(v, "counted"));
+            deduct(v, count);
+            put(v, "counted", S(date_at(r->now, 0)));
             held -= from_home;
             bought -= from_shop;
-            put(v, "held", N(held));
-            put(v, "bought", N(bought));
+
             put(adjustments, food,
-                OBJ(K("held", N(held)), K("bought", N(bought)), K("fromHome", N(from_home)),
-                    K("fromShop", N(from_shop))));
+                OBJ(K("priorDate", prior_date), K("priorCheck", previous_check),
+                    K("check", clone_json(get(v, "check"))), K("held", N(held)), K("bought", N(bought)),
+                    K("fromHome", N(from_home)), K("fromShop", N(from_shop))));
         }
     }
     if (!solo)

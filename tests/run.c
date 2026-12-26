@@ -508,6 +508,8 @@ int main(int argc, char **argv) {
     task_dates();
     recovery_suite();
     shopping_cycles();
+    pantry_rollover();
+    move_dinner();
     CHECK(!mem.bad);
     join_basket();
     close_db(db);

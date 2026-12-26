@@ -8,7 +8,7 @@ Five built-in dishes include 68 combinations. Nutrition values are estimates for
 
 ### Shop with patchy reception
 
-Open **Lists → Groceries** before going into the shop. You can keep checking off purchases if you lose signal. Items under **Waiting to sync** are still on this device. Keep the app open or return to it when you have reception. If someone changed an item in the meantime, check the new quantity before ticking it again.
+Open **Lists → Groceries** before going into the shop. You can keep checking off purchases if you lose signal. Items under **Waiting to sync** are still on this device. Keep the app open or return to it when you have reception. If the plan changes or someone else buys the same thing, check the amount already recorded. Add your purchase only if it was a separate purchase. Choose **Keep current amount** if the list already includes it.
 
 A fresh launch needs a connection. To take a separate copy with you, use **Share list** or **Copy**. Both leave out items already in your cart.
 
@@ -64,6 +64,14 @@ The server keeps household data and profile-specific recipe drafts in SQLite. Pr
 
 Pin up to five household favourites in Recipes. Cook again shows recent agreements. A dish with measured ingredients also has **Add ingredients to groceries**. This adds one portion of the recipe to the shared list without asking anyone to agree to a date. If you both choose that dish for a meal, the agreement takes over that request. A second agreement counts as a second meal.
 
-When you finish cooking an agreed recipe, choose the right meal and check the amounts you used. **Update groceries** takes from the amounts already at home first, then from purchases. The unticked ingredients stop contributing to that meal too. Pantry basics are left alone. If you added ingredients without planning a meal, the same check removes that shopping request. Use Undo immediately if needed. If you used other ingredients, mark the meal cooked without taking anything out of stock. You can undo from the plan. If someone has since changed the amounts, confirm that you want to restore the meal and keep the latest counts. You can also choose **Mark as cooked** on today’s plan, or check yesterday’s usage in Groceries. Time alone never takes food out of stock. Nobody can tell from old plans what is still in the fridge. Check **Lists → Groceries → Covered & extra** when you start.
+When you finish cooking an agreed recipe, choose the right meal and check the amounts you used. **Update groceries** takes from the amounts already at home first, then from purchases. The unticked ingredients stop contributing to that meal too. Pantry basics are left alone. If you added ingredients without planning a meal, the same check removes that shopping request. Use Undo immediately if needed. If you used other ingredients, mark the meal cooked without taking anything out of stock. You can undo from the plan. If someone has since changed the amounts, confirm that you want to restore the meal and keep the latest counts. You can also choose **Mark as cooked** on today’s plan, or check yesterday’s usage in Groceries. If you cook without a plan you can also update any measured ingredients already on hand.
 
-Clear bought items removes checked manual additions, leaving ingredient counts alone. Use Undo immediately if needed. For a repeating task, open it and choose daily or weekly. Checking it moves it to the next date without filling the list with missed weeks.
+**Check what’s left** appears when a meal passes without a cooking update. You can also get a reminder when a new meal relies on counts from a week ago or counts with no date. Groceries shows possible purchases separately until you confirm. Open the reminder and enter the amounts you used. If the meal was skipped, tap **Nothing used · keep everything**. Neither time nor the reminder changes a count. Both cooks see your answer.
+
+For a carton, tap the ingredient name and choose **+1 pack** when the size matches. You can always type the exact amount. If you have 12 eggs and use 5, you’ll see 7 remaining. To correct a saved amount, open **Covered & extra** and tap the ingredient. **None left** resets both amounts when you save. For sumac or paprika, choose **Keep as a pantry basic** if you always have it.
+
+For a handwritten recipe, review the lines in Groceries and tap **Add** to put them on the list. Those lines stay on the list even if the meal is cancelled. Tap one to edit or remove it.
+
+If dinner moves, use **Time or day** on the agreed meal and suggest another day. Your original meal stays on the calendar until the other cook agrees. Accepting moves the meal and keeps your purchases. Tap **Undo** right away if you accepted by mistake. It reopens the suggestion while that reply is still the latest change.
+
+Adding a bought item again reopens its line. **Clear bought extras** removes completed manual additions, leaving ingredient counts alone. Use Undo immediately if needed. For a repeating task, open it and choose daily or weekly. Checking it moves it to the next date without filling the list with missed weeks.

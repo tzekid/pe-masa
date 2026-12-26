@@ -13,12 +13,45 @@ try{
     (saved.at?saved.at>Date.now()-12*3600000:saved.day===first))purchases=saved.items;
   else if(saved)saveCart();
 }catch{}
-const inCart=key=>purchases.some(p=>p.key===key);
+const waitingForSignal=p=>p.review||p.offline||retries>0||!navigator.onLine;
+const inCart=key=>purchases.some(p=>p.key===key&&waitingForSignal(p));
+const savingItem=key=>purchases.some(p=>p.key===key&&!waitingForSignal(p));
+function savingMark(label){
+  return '<button class="tick saving" disabled aria-busy="true" aria-label="Saving '+esc(label)+'"><span>'+icon('clock',16)+'</span></button>';
+}
 const extraKey=(item,i)=>'extra:'+(item.id||i);
-function pendingPurchases(){
+function purchaseIssues(){
   const review=changedItems.size?`<div class="stale line" role="status"><span>List changed. Check again: ${esc([...changedItems].join(', '))}</span>${btn('dismiss-changes',icon('close'),'square','','aria-label="Dismiss changes"')}</div>`:'';
-  return review+(purchases.length?empty('Only on this device for now. Keep the list open to share these purchases when you reconnect.'):'')+items('Waiting to sync',purchases.map(p=>`<li class="list-row pending-buy">
+
+  const conflicts=purchases.filter(p=>p.review).map(p=>{
+    const row=stockFor(p.key),amount=p.need-p.held-p.bought,added=row.bought+amount;
+    return '<div class="check-purchase"><b>'+esc(p.label)+'</b><p>The list changed. '+
+      (row.assumed?'This is a pantry basic.': 'Already recorded: '+esc(quantity(p.key,row.held+row.bought))+'.')+
+      ' Did you buy more?</p><div>'+btn('add-buy','Add '+esc(units(p.key,amount)||'purchase'),'secondary',p.key,added>99999?'disabled':'')+
+      btn('cancel-buy','Keep current amount','plain',p.key)+'</div></div>';
+  }).join('');
+  return review+conflicts;
+}
+function pendingPurchases(){
+  const waiting=purchases.filter(p=>!p.review&&waitingForSignal(p));
+  return (waiting.length?empty(navigator.onLine&&!retries?'Saving purchases…':'Only on this device for now. Keep the list open to share these purchases when you reconnect.'):'')+items('Waiting to sync',waiting.map(p=>`<li class="list-row pending-buy">
     ${icon('clock',18)}<span>${esc(p.label)}</span>${btn('cancel-buy','Undo','plain',p.key,p===sending||p.saved?'disabled':'')}</li>`).join(''));
+}
+function addPurchase(key){
+  const item=purchases.find(p=>p.key===key&&p.review);
+  if(!item||!Object.hasOwn(foods,key))return;
+  const prior=stockFor(key),{held,bought}=prior;
+  const stock={held,bought:bought+(item.need-item.held-item.bought),assumed:false};
+  commit({action:'stock',id:key,stock},()=>{
+    cancelBuy(key);
+    notify('Added '+item.label,()=>undoPurchase(key,prior,stock),'Undo',true);
+  });
+}
+function undoPurchase(id,prior,written){
+  const row=stockFor(id);
+  if(row.held!==written.held||row.bought!==written.bought||!!row.assumed!==!!written.assumed)
+    return notify('Quantities changed. Check groceries before undoing.');
+  commit({action:'stock',id,stock:{held:prior.held,bought:prior.bought,assumed:!!prior.assumed}});
 }
 function saveCart(){
   const saved=purchases.length?JSON.stringify({resume:resumeID,at:Date.now(),items:purchases}):'';
@@ -38,8 +71,10 @@ function cancelBuy(key){
   purchases=purchases.filter(p=>p.key!==key);saveCart();redrawCart();
 }
 function buy(item){
-  if(inCart(item.key))return;
+  if(purchases.some(p=>p.key===item.key))return;
+  item.purchase=crypto.randomUUID();
   changedItems.delete(item.label);
+  item.offline=!navigator.onLine;
   purchases.push(item);saveCart();redrawCart();sendPurchases();
 }
 function buyExtra(item,index){
@@ -60,20 +95,24 @@ function purchaseChange(p){
     if(!p.id&&p.revision!==home.revision)return null;
     return {action:'tick',kind:'extras',index:i};
   }
+  // The POST may have committed just before reception dropped. A different
+  // shopper recording the same quantity is a different purchase.
+  if(p.purchase&&stockFor(p.key).purchase===p.purchase)return true;
   const row=groceries()[p.key];
   if(!row||row.assumed||p.sources!==sources(row)||row.need!==p.need)return null;
-  if(!row.left&&row.bought===p.need-p.held&&p.held===row.held)return true;
   if(row.held!==p.held||row.bought!==p.bought||!row.left)return null;
-  return {action:'stock',id:p.key,stock:{held:p.held,bought:p.need-p.held,assumed:false}};
+  return {action:'stock',id:p.key,purchase:p.purchase,stock:{held:p.held,bought:p.need-p.held,assumed:false}};
 }
 function sendPurchases(){
   clearTimeout(retryBuy);
-  if(!sending&&purchases.length&&navigator.onLine&&!document.hidden)retryBuy=setTimeout(sendPurchase,40);
+  if(!sending&&purchases.some(p=>!p.review)&&navigator.onLine&&!document.hidden)retryBuy=setTimeout(sendPurchase,40);
 }
 async function sendPurchase(){
   if(sending||!purchases.length||!navigator.onLine||document.hidden||working||sheet.open||
-     document.activeElement?.matches('input,textarea'))return;
-  const p=purchases[0],change=p.saved||purchaseChange(p);
+     document.activeElement?.matches('input,textarea')&&!document.activeElement.matches('#quickAdd textarea'))return;
+  const p=purchases.find(item=>!item.review);
+  if(!p)return;
+  const change=p.saved||purchaseChange(p);
   if(p.saved&&p.saved>home.revision)return;
   let delay=40;
   sending=p;
@@ -93,7 +132,12 @@ async function sendPurchase(){
       p.saved=state.revision;saveCart();receive(state);
       if(home.revision<state.revision)return; // A composer is still focused.
     }
-    purchases.shift();saveCart();retries=0;
+    // A changed plan can invalidate quantities while a shopper is offline.
+    // Keep the intended increment until they explicitly reconcile it.
+    if(!p.key.startsWith('extra:')&&!change){
+      p.review=true;saveCart();synced=0;retries=0;return;
+    }
+    purchases=purchases.filter(item=>item!==p);saveCart();retries=0;
     if(!change)changedItems.add(p.label);
     else synced++;
     if(purchases.length)return;
@@ -103,16 +147,19 @@ async function sendPurchase(){
     else if(change&&typeof change==='object'){
       const rev=home.revision;
       notify('Bought '+p.label,()=>{
-        if(home.revision!==rev){notify('List changed. Check the latest quantities.');return}
-        if(change.kind)commit(change);
-        else commit({...change,stock:{...change.stock,bought:p.bought}});
-      });
+        if(!change.kind)return undoPurchase(p.key,p,change.stock);
+        const index=p.id?home.extras.findIndex(row=>row.id===p.id):p.index;
+        const row=home.extras[index];
+        if((!p.id&&home.revision!==rev)||!row?.done||row.text!==p.label||row.who!==p.who)
+          return notify('List changed. Check the latest items.');
+        commit({...change,index});
+      },'Undo',true);
     }
   }catch{
     delay=Math.min(30000,2000*2**Math.min(retries++,4));
   }finally{
     sending=null;
     redrawCart();
-    if(purchases.length&&!document.hidden&&navigator.onLine)retryBuy=setTimeout(sendPurchase,delay);
+    if(purchases.some(item=>!item.review)&&!document.hidden&&navigator.onLine)retryBuy=setTimeout(sendPurchase,delay);
   }
 }

@@ -62,3 +62,91 @@ static void shopping_cycles(void) {
     save(0, clone_json(tick), rev, 409);
     puts("PASS weekly task rollover and rejection of a repeated tap from another profile");
 }
+
+static void pantry_rollover(void) {
+    I rev = version(0, NULL);
+    Str today = date_at(ms(), 0), key = fmt("%s/2", today), id = "menemen-5";
+    J *meals = obj(),
+      *initial = OBJ(K("meals", meals), K("stock", OBJ(K("eggs", OBJ(K("held", N(2)), K("bought", N(10)))))),
+                     K("extras", arr()), K("tasks", arr()));
+    for (int day = -10; day <= -9; day++)
+        put(meals, fmt("%s/2", date_at(ms(), day)), OBJ(K("agreed", OBJ(K("id", S(id))))));
+    CHECK(RUN("UPDATE household SET data=? WHERE id=1", TXT(json(initial))) == 1);
+    Request reader = {.actor = 0, .now = ms()};
+    J *eggs = get(get(snapshot(&reader), "stock"), "eggs");
+    CHECK(num(get(eggs, "check"), "amount") == 10 && num(eggs, "bought") == 10);
+    CHECK(!get(get(get(load_house(&rev), "stock"), "eggs"), "check"));
+    Request order =
+        save(0, OBJ(K("action", S("shop-dish")), K("id", S(id)), K("enabled", B(true))), rev++, 200);
+    CHECK(num(get(get(get(order.out, "stock"), "eggs"), "check"), "amount") == 10 &&
+          !get(get(order.out, "meals"), fmt("%s/2", date_at(ms(), -9))));
+    J *used = OBJ(K("eggs", N(5))),
+      *check = OBJ(K("action", S("check-stock")), K("day", S(today)), K("used", used));
+    J *late = clone_json(check);
+    put(late, "day", S(date_at(ms(), -1)));
+    save(0, late, rev, 422);
+    Request partial = save(0, clone_json(check), rev++, 200);
+    eggs = get(get(partial.out, "stock"), "eggs");
+    CHECK(!get(eggs, "check") && num(eggs, "held") == 0 && num(eggs, "bought") == 7);
+    J *undo = OBJ(K("action", S("restore-stock")), K("batch", N(rev)));
+    save(1, clone_json(undo), rev, 422);
+    Request restored = save(0, undo, rev++, 200);
+    eggs = get(get(restored.out, "stock"), "eggs");
+    CHECK(num(get(eggs, "check"), "amount") == 10 && num(eggs, "held") == 2);
+    put(used, "eggs", N(0));
+    Request skip = save(1, check, rev++, 200);
+    eggs = get(get(skip.out, "stock"), "eggs");
+    CHECK(!get(eggs, "check") && num(eggs, "bought") == 10);
+    J *again = OBJ(K("action", S("restore-stock")), K("batch", N(rev)));
+    save(
+        0,
+        OBJ(K("action", S("use-stock")), K("day", S(today)), K("id", S(id)), K("used", OBJ(K("eggs", N(3))))),
+        rev++, 200);
+    save(1, again, rev, 422);
+    puts("PASS late plans aggregate once, partial use, skipped meals, spontaneous cooking and partner-safe "
+         "undo");
+    J *proposal = OBJ(K("id", S(id)), K("time", S("19:30")), K("cook", N(2)));
+    save(0, OBJ(K("action", S("propose")), K("key", S(key)), K("proposal", proposal)), rev++, 200);
+    save(1, choice(key), rev++, 200);
+    J *reopen = OBJ(K("action", S("reopen")), K("key", S(key)), K("batch", N(rev)));
+    save(0, clone_json(reopen), rev, 422);
+    Request reopened = save(1, clone_json(reopen), rev++, 200);
+    J *m = get(get(reopened.out, "meals"), key);
+    CHECK(!get(m, "agreed") && get(m, "pending") && num(get(reopened.out, "shoppingFor"), id) == rev);
+    save(1, choice(key), rev++, 200);
+    save(1, reopen, rev, 422);
+    puts("PASS only the answering cook can undo the latest acceptance, restoring suggestion and shopping "
+         "request");
+}
+
+static void move_dinner(void) {
+    I rev = version(0, NULL);
+    Str today = fmt("%s/2", date_at(ms(), 0)), next = fmt("%s/2", date_at(ms(), 1));
+    J *move = OBJ(K("action", S("propose")), K("key", S(next)),
+                  K("proposal", OBJ(K("id", S("menemen-5")), K("time", S("19:30")), K("cook", N(2)),
+                                    K("from", S(today)))));
+    Request before = save(0, clone_json(move), rev++, 200);
+    CHECK(get(get(get(before.out, "meals"), today), "agreed") &&
+          !get(get(get(before.out, "meals"), next), "agreed"));
+    Request moved = save(1, choice(next), rev++, 200);
+    CHECK(!get(get(get(moved.out, "meals"), today), "agreed") &&
+          get(get(get(moved.out, "meals"), next), "agreed"));
+    CHECK(yyjson_mut_equals(get(before.out, "stock"), get(moved.out, "stock")));
+    Request back =
+        save(1, OBJ(K("action", S("reopen")), K("batch", N(rev)), K("key", S(next))), rev, 200);
+    rev++;
+    CHECK(get(get(get(back.out, "meals"), today), "agreed") &&
+          get(get(get(back.out, "meals"), next), "pending"));
+    save(0, OBJ(K("action", S("cancel")), K("key", S(today))), rev++, 200);
+    save(1, choice(next), rev, 422);
+    puts("PASS postponed dinner stays put until agreement, undo restores both slots and a stale move is "
+         "refused");
+    J *add = OBJ(K("action", S("add-groceries")), K("kind", S("extras")), K("message", S("Milk")));
+    Request one = save(0, clone_json(add), rev++, 200);
+    save(1, OBJ(K("action", S("tick")), K("kind", S("extras")), K("index", N(0))), rev++, 200);
+    Request two = save(1, add, rev++, 200);
+    J *items = get(two.out, "extras");
+    CHECK(len(items) == 1 && !yes(at(items, 0), "done") &&
+          !eq(str(at(items, 0), "id"), str(at(get(one.out, "extras"), 0), "id")));
+    puts("PASS repeated manual item reopens once with a new shopping identity");
+}
