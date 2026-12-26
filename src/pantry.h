@@ -61,6 +61,9 @@ static int check_stock(Request *r, J *h) {
         I held = num(v, "held"), bought = num(v, "bought"), available = held + bought;
         if (!available || yes(v, "assumed"))
             continue;
+        I balance = check && yes(question, "review") ? num(question, "balance") : 0;
+        if (balance && num(used, food) > balance)
+            return reject(r, "New purchases are separate. Reopen groceries to check the earlier amount.");
         if (!integer(get(used, food), 0, available))
             return reject(r, "Check your current amounts.");
         I count = num(used, food);

@@ -184,17 +184,25 @@ function plan(date,id) {
   const free = [2,0,1].find(i=>(date!==first||hours[i]>=clock())&&!present(thread(date+'/'+i)));
   show({type:'planner',date,slot:id ? 2 : free ?? 2,id});
 }
-function updateBalance() {
+function updateBalance(pack=false) {
   if (!$('#balance')) return;
   const {held,bought} = $('#dialogForm').elements;
   const {id,need} = groceries()[modal.id];
+  // A pack adds a purchase. Typing a count explicitly reconciles this food.
+  const prior=stockFor(id);
+  modal.pack=pack&&Number(held.value)===prior.held&&Number(bought.value)>prior.bought;
+  const note=$('#countNote');
+  if(note){
+    note.textContent=modal.pack?'Adding a pack keeps the earlier check open.':'Enter what you have now. Saving settles all checks for this ingredient.';
+    $('#dialogForm .foot .primary').textContent=modal.pack?'Save purchase':'Save current count';
+  }
   const left=need-Number(held.value)-Number(bought.value);
   $('#balance').textContent = left===0?'All covered':units(id,Math.abs(left))+(left>0?' to buy':' extra');
 }
 function updateStock(id,values) {
   focusedItem=id;
   const previous=stockFor(id);
-  const recount=!!previous.check;
+  const recount=!!previous.check&&!modal.pack;
   commit({action:'stock',id,stock:values,recount,day:home.stockDay},()=>{
     const batch=home.revision;
     render();
@@ -381,7 +389,7 @@ function handle(action,value,anchor,rev) {
     case 'add-pack': {
       const field=$('#dialogForm').elements.bought;
       field.value=Number(field.value)+Number(value);
-      updateBalance();break;
+      updateBalance(true);break;
     }
     case 'covered': {
       const fields=$('#dialogForm').elements;

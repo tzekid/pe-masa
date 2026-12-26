@@ -40,7 +40,7 @@ function openStockReview(key){
 function mayNeed(rows){
   return stockChecks().map(id=>{
     const {check}=stockFor(id),row=rows[id];
-    const n=Math.min(row.need-row.left,Math.max(0,(check.review?onHand(id):check.amount)-row.extra));
+    const n=Math.min(row.need-row.left,Math.max(0,(check.review?reviewBalance(id):check.amount)-row.extra));
     return n?quantity(id,n):'';
   }).filter(Boolean);
 }
@@ -66,43 +66,50 @@ function onHand(id){
   const s=stockFor(id);
   return s.assumed?0:s.held+s.bought;
 }
+function reviewBalance(id){
+  const total=onHand(id);
+  return Math.min(total,stockFor(id).check?.balance||total);
+}
 function seasoningField(){
   return '<label class="line stock-field"><span>'+esc(foods.seasoning)+'<small>Still have some</small></span><input type="checkbox" name="seasoning" checked></label>';
 }
 function stockReview(){
   const {id,ids,groups,group}=modal;
   if(!id&&!group){
-    return dialogBody('Which meal?',empty('Check one at a time. The others will stay here.')+
+    return dialogBody(groups.some(g=>g.key==='inventory')?'What to check?':'Which meal?',empty('Check one at a time. The others will stay here.')+
       groups.map(g=>btn('check-stock','<span>'+checkContext(g)+'<small>'+g.ids.map(k=>esc(foods[k])).join(', ')+'</small></span>'+icon('right',16),'pending-plan',g.key)).join(''));
   }
   const inventory=group?.key==='inventory';
   const rows=ids.map(food=>{
-    const total=onHand(food);
+    const total=inventory?reviewBalance(food):onHand(food);
+    const added=onHand(food)-total;
     if(food==='seasoning')return seasoningField();
     const check=stockFor(food).check;
     const amount=id?recipes[id].needs[food]:check.parts?.[group.key]?.amount??check.amount;
     const count=inventory?0:Math.min(total,id?amount:Math.min(check.amount,amount));
     const suffix=units(food,1).endsWith(' g')?' g':'';
     const name=esc(foods[food]),shown=total+suffix;
-    const sub=inventory?'Last count · '+shown:shown+' recorded · <output>'+ (total-count)+suffix+' left</output>';
+    const sub=inventory?(added?'Earlier · '+shown+'<br>Keeping '+added+suffix+' just bought':'Last count · '+shown):shown+' recorded · <output>'+ (total-count)+suffix+' left</output>';
     const input='<input type="number" inputmode="numeric" name="'+food+'" aria-label="'+name+(inventory?' left':' used')+(suffix?' in grams':'')+'" min="0" max="'+total+'" value="'+count+'" '+(inventory?'data-left':'data-unit="'+suffix+'"')+' required>';
     if(inventory)return '<div class="line stock-field"><span>'+name+'<small>'+sub+'</small>'+
       btn('still-have','Keep '+shown,'plain',food)+'</span><span>'+input+suffix+'</span></div>';
     return '<label class="line stock-field"><span>'+name+'<small>'+sub+'</small></span><span>'+input+suffix+'</span></label>';
   }).join('');
-  const text=inventory?'Tap Keep or enter what’s left. Leave zero for anything you used up.':
+  const separate=inventory&&ids.some(food=>reviewBalance(food)<onHand(food));
+  const text=separate?'How much of the earlier amount is left? New purchases stay on your list.':
+    inventory?'Tap Keep or enter what’s left. Leave zero for anything you used up.':
     'Adjust what you used. If you skipped the meal, keep everything.';
   const keep=id?'Finish without changing groceries':inventory?'Keep all saved amounts':'Nothing used · keep everything';
   return dialogBody(inventory?'How much is left?':'What did you use?',kicker(id?esc(recipes[id].name):checkContext(group))+
     empty(text)+rows+(purchases.length?empty('Sync your purchases before updating groceries.'):'')+
     btn('keep-stock',keep,'plain wide','',!id&&purchases.length?'disabled':''),
-    footer(inventory?'Mark all used up':'Update groceries',!!purchases.length),groups?.length>1?'check-stock':'');
+    footer(separate?'Clear earlier amounts':inventory?'Mark all used up':'Update groceries',!!purchases.length),groups?.length>1?'check-stock':'');
 }
 function usedAmount(fields,food){
   const input=fields?.namedItem(food);
   if(!input)return 0;
   if(food==='seasoning')return input.checked?0:onHand(food);
-  return input.hasAttribute('data-left')?onHand(food)-Number(input.value):Number(input.value);
+  return input.hasAttribute('data-left')?reviewBalance(food)-Number(input.value):Number(input.value);
 }
 document.addEventListener('input',e=>{
   const field=e.target;
@@ -110,7 +117,8 @@ document.addEventListener('input',e=>{
     const form=field.form;
     const inputs=[...form.querySelectorAll('[data-left]')];
     const zero=inputs.filter(input=>input.valueAsNumber===0).length;
-    form.querySelector('.foot .primary').textContent=zero===inputs.length?'Mark all used up':
+    form.querySelector('.foot .primary').textContent=zero===inputs.length?
+      (inputs.some(f=>onHand(f.name)>Number(f.max))?'Clear earlier amounts':'Mark all used up'):
       zero?'Save · '+zero+' used up':'Save amounts left';
   }
   if(!field.matches('.stock-field input[data-unit]'))return;

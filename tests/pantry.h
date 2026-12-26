@@ -187,6 +187,27 @@ static void overlapping_checks(void) {
     Request back = save(0, OBJ(K("action", S("restore-stock")), K("batch", N(rev))), rev, 200);
     eggs = get(get(back.out, "stock"), "eggs");
     CHECK(num(get(eggs, "check"), "amount") == 5 && num(eggs, "bought") == 10);
+    // A pending inventory check can spend the old balance but never a
+    // purchase made since. An older client may submit the combined amount.
+    J *stored = load_house(&rev);
+    eggs = get(get(stored, "stock"), "eggs");
+    put(eggs, "bought", N(5));
+    put(eggs, "check", OBJ(K("review", B(true)), K("amount", N(0))));
+    put(stored, "shoppingFor", OBJ(K("menemen-5", N(rev))));
+    CHECK(RUN("UPDATE household SET data=? WHERE id=1", TXT(json(stored))) == 1);
+    Request added = save(0,
+                         OBJ(K("action", S("stock")), K("id", S("eggs")),
+                             K("stock", OBJ(K("held", N(0)), K("bought", N(10))))),
+                         rev++, 200);
+    CHECK(num(get(get(get(added.out, "stock"), "eggs"), "check"), "balance") == 5);
+    J *usage = OBJ(K("eggs", N(10)));
+    J *clear =
+        OBJ(K("action", S("check-stock")), K("day", S(today)), K("meal", S("inventory")), K("used", usage));
+    save(1, clone_json(clear), rev, 422);
+    put(usage, "eggs", N(5));
+    Request settled = save(1, clear, rev, 200);
+    eggs = get(get(settled.out, "stock"), "eggs");
+    CHECK(num(eggs, "bought") == 5 && !get(eggs, "check"));
     puts("PASS separate missed dinners, overnight move removes only its own share, undo survives partner "
          "shopping");
 }

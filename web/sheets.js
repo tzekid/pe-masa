@@ -123,7 +123,7 @@ function stockSheet() {
     btn('add-pack','+1 pack ('+pack.amount+' '+pack.unit+')','chip',pack.amount):'';
   const store = product ? link('https://www.rewe.de/shop/p/'+product[1],'REWE · '+product[0],'product') : '';
   const pending=stockFor(id).check;
-  const note=pending?empty('Enter what you have now. Saving settles all checks for this ingredient.'):'';
+  const note=pending?'<p class="hint" id="countNote">Enter what you have now. Saving settles all checks for this ingredient.</p>':'';
   if (id==='seasoning') return dialogBody(foods[id],sources+note+
     group('season','Salt and pepper',[['have','At home'],['buy','To buy'],['bought','Bought']],modal.season),footer('Save'));
   function field(name,title,value) {

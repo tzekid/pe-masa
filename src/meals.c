@@ -428,6 +428,15 @@ static int reopen_offer(Request *r, J *h) {
             del(v, "check");
     }
     put(m, "pending", offer);
+    // A replacement may have hidden a review that the restored dish
+    // needs again. Never overwrite another cook's subsequent count.
+    MEMBERS (get(saved, "priorReviews"), it, k) {
+        J *v = get(get(h, "stock"), as_str(k)), *prior = VAL(k);
+        if (v && !get(v, "check") && !yes(v, "assumed") &&
+            num(v, "held") == num(prior, "held") && num(v, "bought") == num(prior, "bought") &&
+            eq(str(v, "counted"), str(prior, "counted")))
+            put(v, "check", clone_json(get(prior, "check")));
+    }
     put(h, "recent", clone_json(get(saved, "recent")));
     if (get(saved, "shopping"))
         put(get(h, "shoppingFor"), id, N(r->rev));
@@ -491,7 +500,14 @@ static int house_change(Request *r, J *h) {
         I left = num(v, "held") + num(v, "bought");
         if (recount || !left || yes(v, "assumed"))
             check = NULL;
-        else if (num(check, "amount") > left)
+        else if (yes(check, "review")) {
+            // Review the stock from before this shop. Added quantities stay
+            // separate even when a purchase is retried or undone.
+            I old = num(check, "balance");
+            if (!old)
+                old = num(prior, "held") + num(prior, "bought");
+            put(check, "balance", N(old < left ? old : left));
+        } else if (num(check, "amount") > left)
             put(check, "amount", N(left));
         put(get(h, "stock"), id,
             OBJ(K("purchase", *purchase ? S(purchase) : NULL), K("counted", S(date_at(r->now, 0))),
@@ -514,6 +530,18 @@ static int house_change(Request *r, J *h) {
                     K("previous", clone_json(get(m, "agreed"))), K("before", clone_json(get(m, "before"))),
                     K("recent", clone_json(get(h, "recent"))),
                     K("shopping", clone_json(get(get(h, "shoppingFor"), str(offer, "id")))));
+    }
+    if (get(saved, "previous")) {
+        Str id = str(get(saved, "previous"), "id");
+        J *dish = card_id(id) ? get(get(h, "book"), id) : get(recipes, id);
+        J *reviews = obj();
+        MEMBERS (get(dish, "needs"), it, k) {
+            J *v = get(get(h, "stock"), as_str(k));
+            if (yes(get(v, "check"), "review"))
+                put(reviews, as_str(k), clone_json(v));
+        }
+        if (yyjson_mut_obj_size(reviews))
+            put(saved, "priorReviews", reviews);
     }
     // A move is one agreement. Compare both slots, leave both conversations
     // intact, and carry the purchase over only when the old dinner still matches.
