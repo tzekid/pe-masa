@@ -94,8 +94,13 @@ function dinnerTotals(form){
     const selected=form.elements.namedItem('meal'+i).checked;
     if(selected)cooked++;
     for(const food of g.ids){
+      // Salt and pepper share one supply. A skipped meal cannot empty it.
+      if(food==='seasoning'){
+        used[food]=Math.max(used[food]||0,selected?(modal.adjusted[g.key]?.[food]||0):0);
+        continue;
+      }
       const check=stockFor(food).check;
-      const standard=food==='seasoning'?0:Math.min(check.amount,check.parts?.[g.key]?.amount??check.amount);
+      const standard=Math.min(check.amount,check.parts?.[g.key]?.amount??check.amount);
       const amount=modal.adjusted[g.key]?.[food]??standard;
       used[food]=(used[food]||0)+(selected?amount:0);
       if(selected&&amount>standard)increase[food]=(increase[food]||0)+amount-standard;
@@ -106,7 +111,10 @@ function dinnerTotals(form){
     if(!increase[food])used[food]=Math.min(n,earlier);
     else if(n>onHand(food)||n>earlier+increase[food]){
       const limit=Math.min(onHand(food),earlier+increase[food]);
-      errors.push(foods[food]+' · '+stockUnits(food,n)+' across meals, '+stockUnits(food,limit)+' available. Adjust a meal before saving.');
+      const summary=foods[food]+' · '+stockUnits(food,n)+' across meals, ';
+      errors.push(summary+(limit<onHand(food)?
+        stockUnits(food,onHand(food))+' recorded. Adjust these meals to use at most '+stockUnits(food,limit)+' to keep newer purchases separate.':
+        stockUnits(food,limit)+' available. Adjust a meal before saving.'));
     }else if(n>earlier)extraUsed[food]=n-earlier;
   }
   return {used,cooked,extraUsed,errors};
