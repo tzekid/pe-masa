@@ -121,7 +121,7 @@ function dinnerTotals(form){
     if(n>available){
       errors.push(summary+stockUnits(food,available)+' available. Adjust a meal before saving.');
     }else if(planned[food]>earlier){
-      earlierCounts.push(summary+stockUnits(food,available)+' recorded. You had '+stockUnits(food,earlier)+' before newer purchases.');
+      earlierCounts.push(summary+stockUnits(food,available)+' recorded, '+stockUnits(food,earlier)+' estimated.');
       newer.push(['eggs','lemon'].includes(food)?stockUnits(food,n-earlier):quantity(food,n-earlier));
     }
     extraUsed[food]=n-earlier;
