@@ -184,13 +184,14 @@ function plan(date,id) {
   const free = [2,0,1].find(i=>(date!==first||hours[i]>=clock())&&!present(thread(date+'/'+i)));
   show({type:'planner',date,slot:id ? 2 : free ?? 2,id});
 }
-function updateBalance(pack=false) {
+function updateBalance(edit='') {
   if (!$('#balance')) return;
   const {held,bought} = $('#dialogForm').elements;
   const {id,need} = groceries()[modal.id];
   // A pack adds a purchase. Typing a count explicitly reconciles this food.
-  const prior=stockFor(id);
-  modal.pack=pack&&Number(held.value)===prior.held&&Number(bought.value)>prior.bought;
+  // A correction applies to the whole count, even if a pack follows it.
+  if(edit==='count')modal.counted=true;
+  modal.pack=edit==='pack'&&!modal.counted;
   const note=$('#countNote');
   if(note){
     note.textContent=modal.pack?'Adding a pack keeps the earlier check open.':'Enter what you have now. Saving settles all checks for this ingredient.';
@@ -384,17 +385,17 @@ function handle(action,value,anchor,rev) {
       const fields=$('#dialogForm').elements;
       fields.held.value=fields.bought.value=0;
       if(fields.basic)fields.basic.checked=false;
-      updateBalance();break;
+      updateBalance('count');break;
     }
     case 'add-pack': {
       const field=$('#dialogForm').elements.bought;
       field.value=Number(field.value)+Number(value);
-      updateBalance(true);break;
+      updateBalance('pack');break;
     }
     case 'covered': {
       const fields=$('#dialogForm').elements;
       fields.held.value=Math.max(0,groceries()[modal.id].need-Number(fields.bought.value));
-      updateBalance();
+      updateBalance('count');
       break;
     }
     case 'copy': copyList(); break;
@@ -516,7 +517,7 @@ document.addEventListener('input',event=>{
       for (const b of form.querySelectorAll('[data-do="hour"]')) b.setAttribute('aria-pressed',String(b.dataset.value===modal.time));
       break;
     }
-    case 'held': case 'bought': updateBalance(); break;
+    case 'held': case 'bought': case 'basic': updateBalance('count'); break;
   }
 });
 document.addEventListener('submit',event=>{

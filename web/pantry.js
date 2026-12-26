@@ -96,7 +96,7 @@ function stockReview(){
     return '<label class="line stock-field"><span>'+name+'<small>'+sub+'</small></span><span>'+input+suffix+'</span></label>';
   }).join('');
   const separate=inventory&&ids.some(food=>reviewBalance(food)<onHand(food));
-  const text=separate?'How much of the earlier amount is left? New purchases stay on your list.':
+  const text=separate?'How much of the earlier amount is left? We’ll keep what you just bought.':
     inventory?'Tap Keep or enter what’s left. Leave zero for anything you used up.':
     'Adjust what you used. If you skipped the meal, keep everything.';
   const keep=id?'Finish without changing groceries':inventory?'Keep all saved amounts':'Nothing used · keep everything';
