@@ -30,11 +30,18 @@ function checkContext(group){
   return (date===shift(first,-1)?'Yesterday':stamp(date))+' · '+esc(group.dish);
 }
 function openStockReview(key){
-  const groups=mealChecks();
+  const all=mealChecks();
+  if(!all.length)return;
+  // A saved count is independent of every named meal. Older, undated
+  // meal parts can overlap a named meal, so keep those reviews separate.
+  const dinners=all.filter(g=>g.key!=='inventory');
+  const canGroup=dinners.length>1&&!dinners.some(g=>g.key==='earlier');
+  const previous=modal?.type==='stockReview'?modal:null;
+  const batch=canGroup&&(all.length===dinners.length||key==='dinners'||previous?.batch);
+  const groups=batch?dinners:all;
   const group=groups.find(g=>g.key===key)||(groups.length===1?groups[0]:null);
-  if(!groups.length)return;
-  const skipped=modal?.type==='stockReview'?modal.skipped||[]:[];
-  show({type:'stockReview',groups,group,ids:group?.ids,skipped});
+  show({type:'stockReview',groups,group,ids:group?.ids,batch,canGroup,
+    skipped:previous?.skipped||[],adjusted:previous?.adjusted||{}});
 }
 // The normal list contains definite shortages. Show the difference if all
 // the uncertain amounts were used, without committing either scenario.
@@ -75,8 +82,8 @@ function reviewBalance(id){
   const total=onHand(id);
   return Math.min(total,stockFor(id).check?.balance||total);
 }
-function seasoningField(){
-  return '<label class="line stock-field"><span>'+esc(foods.seasoning)+'<small>Still have some</small></span><input type="checkbox" name="seasoning" checked></label>';
+function seasoningField(have=true){
+  return '<label class="line stock-field"><span>'+esc(foods.seasoning)+'<small>Still have some</small></span><input type="checkbox" name="seasoning" '+(have?'checked':'')+'></label>';
 }
 // Preview the same capped quantities that will be sent in a single save.
 // Never infer use from an old count or take more than the earlier balance.
@@ -88,8 +95,9 @@ function dinnerTotals(form){
     if(selected)cooked++;
     for(const food of g.ids){
       const check=stockFor(food).check;
-      const amount=check.parts?.[g.key]?.amount??check.amount;
-      used[food]=Math.min(onHand(food),check.amount,(used[food]||0)+(selected&&food!=='seasoning'?amount:0));
+      const standard=food==='seasoning'?0:check.parts?.[g.key]?.amount??check.amount;
+      const amount=modal.adjusted[g.key]?.[food]??standard;
+      used[food]=Math.min(onHand(food),check.amount,(used[food]||0)+(selected?amount:0));
     }
   }
   return {used,cooked};
@@ -100,14 +108,14 @@ function previewDinners(){
   const items=Object.entries(used).filter(([,n])=>n).map(([id,n])=>quantity(id,n));
   $('#dinnerPreview').textContent=items.length?'Using '+items.join(', '):'All amounts stay the same.';
   const skipped=modal.groups.length-cooked;
-  form.querySelector('.foot .primary').textContent='Save · '+cooked+' cooked'+(skipped?' · '+skipped+' skipped':'');
+  form.querySelector('.foot .primary').textContent='Save'+(cooked?' · '+cooked+' cooked':'')+(skipped?' · '+skipped+' skipped':'');
   form.querySelector('[data-do=toggle-dinners]').textContent=cooked?'Skip all':'Select all';
 }
 function dinnerSheet(groups){
   const rows=groups.map((g,i)=>'<div class="dinner-row"><label><input type="checkbox" name="meal'+i+
     '" '+(modal.skipped.includes(g.key)?'':'checked')+'><span>'+checkContext(g)+'</span></label>'+
-    btn('check-stock','Adjust','plain',g.key,'aria-label="Adjust '+checkContext(g)+'"')+'</div>').join('');
-  return dialogBody('Which meals did you cook?',empty('Uncheck any you skipped. To change amounts, review one meal at a time.')+
+    btn('check-stock',modal.adjusted[g.key]?'Adjusted':'Adjust','plain',g.key,'aria-label="Adjust '+checkContext(g)+'"')+'</div>').join('');
+  return dialogBody('Which meals did you cook?',empty('Uncheck meals you skipped. Adjust the amounts, then save everything together.')+
     rows+btn('toggle-dinners','Skip all','plain')+'<p id="dinnerPreview" role="status"></p>'+
     (purchases.length?empty('Sync your purchases before updating groceries.'):''),
     footer('Save meals',!!purchases.length));
@@ -123,7 +131,13 @@ function saveDinners(){
 function stockReview(){
   const {id,ids,groups,group}=modal;
   if(!id&&!group){
-    if(groups.every(g=>g.key!=='inventory'&&g.key!=='earlier'))return dinnerSheet(groups);
+    if(modal.batch)return dinnerSheet(groups);
+    if(modal.canGroup){
+      const meals=groups.filter(g=>g.key!=='inventory');
+      return dialogBody('What to check?',empty('Check meals and older counts separately.')+
+        btn('check-stock','<span>Review '+meals.length+' meals<small>'+meals.map(checkContext).join('<br>')+'</small></span>'+icon('right',16),'pending-plan','dinners')+
+        btn('check-stock','Saved amounts'+icon('right',16),'pending-plan','inventory'));
+    }
     return dialogBody(groups.some(g=>g.key==='inventory')?'What to check?':'Which meal?',empty('Check one at a time. The others will stay here.')+
       groups.map(g=>btn('check-stock','<span>'+checkContext(g)+'<small>'+g.ids.map(k=>esc(foods[k])).join(', ')+'</small></span>'+icon('right',16),'pending-plan',g.key)).join(''));
   }
@@ -131,18 +145,26 @@ function stockReview(){
   const rows=ids.map(food=>{
     const total=inventory?reviewBalance(food):onHand(food);
     const added=onHand(food)-total;
-    if(food==='seasoning')return seasoningField();
+    const adjusted=modal.adjusted?.[group?.key]?.[food];
+    if(food==='seasoning')return seasoningField(!adjusted);
     const check=stockFor(food).check;
     const amount=id?recipes[id].needs[food]:check.parts?.[group.key]?.amount??check.amount;
-    const count=inventory?0:Math.min(total,id?amount:Math.min(check.amount,amount));
+    const limit=modal.batch?Math.min(total,check.amount):total;
+    const count=adjusted??(inventory?0:Math.min(total,id?amount:Math.min(check.amount,amount)));
     const suffix=units(food,1).endsWith(' g')?' g':'';
     const name=esc(foods[food]),shown=total+suffix;
     const sub=inventory?(added?'Earlier · '+shown+'<br>Keeping '+added+suffix+' just bought':'Last count · '+shown):shown+' recorded · <output>'+ (total-count)+suffix+' left</output>';
-    const input='<input type="number" inputmode="numeric" name="'+food+'" aria-label="'+name+(inventory?' left':' used')+(suffix?' in grams':'')+'" min="0" max="'+total+'" value="'+count+'" '+(inventory?'data-left':'data-unit="'+suffix+'"')+' required>';
+    const input='<input type="number" inputmode="numeric" name="'+food+'" aria-label="'+name+(inventory?' left':' used')+(suffix?' in grams':'')+'" min="0" max="'+limit+'" value="'+count+'" '+(inventory?'data-left':'data-unit="'+suffix+'"')+' required>';
     if(inventory)return '<div class="line stock-field"><span>'+name+'<small>'+sub+'</small>'+
       btn('still-have','Keep '+shown,'plain',food)+'</span><span>'+input+suffix+'</span></div>';
     return '<label class="line stock-field"><span>'+name+'<small>'+sub+'</small></span><span>'+input+suffix+'</span></label>';
   }).join('');
+  if(modal.batch){
+    const skipped=modal.skipped.includes(group.key);
+    return dialogBody('What did you use?',kicker(checkContext(group))+
+      empty(skipped?'This meal is skipped. Applying amounts will include it.':'Review the totals on the next screen before saving.')+
+      rows+btn('keep-stock','Skip this meal','plain wide'),footer('Apply to review'),'check-stock');
+  }
   const separate=inventory&&ids.some(food=>reviewBalance(food)<onHand(food));
   const text=separate?'How much of the earlier amount is left? We’ll keep what you just bought.':
     inventory?'Tap Keep or enter what’s left. Leave zero for anything you used up.':
@@ -187,6 +209,14 @@ function saveStockReview(fields){
     return;
   }
   const used=Object.fromEntries(ids.map(food=>[food,usedAmount(fields,food)]));
+  if(modal.batch){
+    // Applying a draft must not commit one meal and reset the other ticks.
+    const {key}=modal.group;
+    modal.skipped=modal.skipped.filter(k=>k!==key);
+    if(fields)modal.adjusted[key]=used;
+    else modal.skipped.push(key);
+    return openStockReview();
+  }
   const action=id?'use-stock':'check-stock';
   commit({action,id,used,meal:modal.group?.key,day:home.stockDay},()=>{
     const batch=home.revision;

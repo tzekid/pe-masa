@@ -197,8 +197,8 @@ function updateBalance() {
   submit.textContent=add?(amount.validity.valid?'Add '+stockUnits(id,n):'Add purchase'):
     basic?.checked?'Keep as a pantry basic':'Save current count';
   $('#balance').textContent=basic?.checked?'Always treated as in stock.':
-    !amount.validity.valid?(amount.value?'Enter a whole number from '+amount.min+' to '+amount.max+'.':'Enter just what you bought.'):
-    stockUnits(id,total)+(add?' after purchase':' at home')+
+    !amount.validity.valid?(amount.value?'Enter a whole number from '+amount.min+' to '+amount.max+'.':add?'Enter just what you bought.':'Enter the total you have now.'):
+    (add&&stockFor(id).check?'Up to ':'')+stockUnits(id,total)+(add?' after purchase':' at home')+
       (!need?'':left===0?' · All covered':' · '+units(id,Math.abs(left))+(left>0?' to buy':' extra'));
 }
 function updateStock(id,values) {
