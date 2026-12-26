@@ -24,7 +24,7 @@ function purchaseIssues(){
   const review=changedItems.size?`<div class="stale line" role="status"><span>List changed. Check again: ${esc([...changedItems].join(', '))}</span>${btn('dismiss-changes',icon('close'),'square','','aria-label="Dismiss changes"')}</div>`:'';
 
   const conflicts=purchases.filter(p=>p.review).map(p=>{
-    const row=stockFor(p.key),amount=p.need-p.held-p.bought,added=row.bought+amount;
+    const row=stockFor(p.key),amount=purchaseAmount(p),added=row.bought+amount;
     const empty=!row.assumed&&!row.held&&!row.bought;
     return '<div class="check-purchase"><b>'+esc(p.label)+'</b><p>The list changed. '+
       (empty?'Did you buy this?':
@@ -43,7 +43,7 @@ function addPurchase(key){
   const item=purchases.find(p=>p.key===key&&p.review);
   if(!item||!Object.hasOwn(foods,key))return;
   const prior=stockFor(key),{held,bought}=prior;
-  const stock={held,bought:bought+(item.need-item.held-item.bought),assumed:false};
+  const stock={held,bought:bought+purchaseAmount(item),assumed:false};
   commit({action:'stock',id:key,stock},()=>{
     cancelBuy(key);
     notify('Added '+item.label,()=>undoPurchase(key,prior,stock),'Undo',true);
@@ -83,8 +83,10 @@ function buyExtra(item,index){
   buy({key:extraKey(item,index),label:item.text,who:item.who,revision:home.revision,index,id:item.id});
 }
 const sources=row=>row.source.map(s=>s.key+' '+s.meal.id+' '+s.count).sort().join('|');
-function buyStock(row){
-  buy({key:row.id,label:quantity(row.id,row.left),held:row.held,bought:row.bought,need:row.need,sources:sources(row)});
+// Older carts only stored the exact shortage.
+const purchaseAmount=p=>p.amount??(p.need-p.held-p.bought);
+function buyStock(row,amount=row.left){
+  buy({key:row.id,label:quantity(row.id,amount),amount,assumed:row.assumed,held:row.held,bought:row.bought,need:row.need,sources:sources(row)});
 }
 // Already satisfied after a lost response is a success. Never replay a toggle
 // against a different row or replace somebody else's stock adjustment.
@@ -101,9 +103,9 @@ function purchaseChange(p){
   // shopper recording the same quantity is a different purchase.
   if(p.purchase&&stockFor(p.key).purchase===p.purchase)return true;
   const row=groceries()[p.key];
-  if(!row||row.assumed||p.sources!==sources(row)||row.need!==p.need)return null;
-  if(row.held!==p.held||row.bought!==p.bought||!row.left)return null;
-  return {action:'stock',id:p.key,purchase:p.purchase,stock:{held:p.held,bought:p.need-p.held,assumed:false}};
+  if(!row||!!row.assumed!==!!p.assumed||p.sources!==sources(row)||row.need!==p.need)return null;
+  if(row.held!==p.held||row.bought!==p.bought||purchaseAmount(p)<=0||p.bought+purchaseAmount(p)>99999)return null;
+  return {action:'stock',id:p.key,purchase:p.purchase,stock:{held:p.held,bought:p.bought+purchaseAmount(p),assumed:false}};
 }
 function sendPurchases(){
   clearTimeout(retryBuy);

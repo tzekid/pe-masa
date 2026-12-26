@@ -33,7 +33,8 @@ function openStockReview(key){
   const groups=mealChecks();
   const group=groups.find(g=>g.key===key)||(groups.length===1?groups[0]:null);
   if(!groups.length)return;
-  show({type:'stockReview',groups,group,ids:group?.ids});
+  const skipped=modal?.type==='stockReview'?modal.skipped||[]:[];
+  show({type:'stockReview',groups,group,ids:group?.ids,skipped});
 }
 // The normal list contains definite shortages. Show the difference if all
 // the uncertain amounts were used, without committing either scenario.
@@ -56,7 +57,11 @@ function stockPrompt(compact=false){
   const title=groups.length===1?checkContext(groups[0]):groups.length+' checks · '+groups.slice(0,2).map(g=>g.dish?esc(g.dish):checkContext(g)).join(', ');
   const count=ids.length===1?'1 ingredient':ids.length+' ingredients';
   const names=ids.slice(0,2).map(id=>esc(foods[id])).join(', ')+(ids.length>2?' + '+(ids.length-2)+' more':'');
-  const possible=compact?[]:mayNeed(groceries());
+  const possible=mayNeed(groceries());
+  if(compact&&!possible.length){
+    const summary=groups.length===1?title:groups.length+' checks';
+    return btn('check-stock',icon('bag',17)+'<span>Groceries · '+summary+'</span>'+icon('right',16),'stock-prompt compact-check quiet-check');
+  }
   const hint=possible.length?'You may need'+
     '<span class="check-amounts">'+possible.map(x=>'<span>'+esc(x)+'</span>').join('')+'</span>':names;
   return btn('check-stock',icon('bag',21)+'<span><small>'+title+'</small><b>Check '+count+'</b>'+
@@ -73,9 +78,52 @@ function reviewBalance(id){
 function seasoningField(){
   return '<label class="line stock-field"><span>'+esc(foods.seasoning)+'<small>Still have some</small></span><input type="checkbox" name="seasoning" checked></label>';
 }
+// Preview the same capped quantities that will be sent in a single save.
+// Never infer use from an old count or take more than the earlier balance.
+function dinnerTotals(form){
+  const used={};
+  let cooked=0;
+  for(const [i,g] of modal.groups.entries()){
+    const selected=form.elements.namedItem('meal'+i).checked;
+    if(selected)cooked++;
+    for(const food of g.ids){
+      const check=stockFor(food).check;
+      const amount=check.parts?.[g.key]?.amount??check.amount;
+      used[food]=Math.min(onHand(food),check.amount,(used[food]||0)+(selected&&food!=='seasoning'?amount:0));
+    }
+  }
+  return {used,cooked};
+}
+function previewDinners(){
+  const form=$('#dialogForm'),{used,cooked}=dinnerTotals(form);
+  modal.skipped=modal.groups.filter((g,i)=>!form.elements.namedItem('meal'+i).checked).map(g=>g.key);
+  const items=Object.entries(used).filter(([,n])=>n).map(([id,n])=>quantity(id,n));
+  $('#dinnerPreview').textContent=items.length?'Using '+items.join(', '):'All amounts stay the same.';
+  const skipped=modal.groups.length-cooked;
+  form.querySelector('.foot .primary').textContent='Save · '+cooked+' cooked'+(skipped?' · '+skipped+' skipped':'');
+  form.querySelector('[data-do=toggle-dinners]').textContent=cooked?'Skip all':'Select all';
+}
+function dinnerSheet(groups){
+  const rows=groups.map((g,i)=>'<div class="dinner-row"><label><input type="checkbox" name="meal'+i+
+    '" '+(modal.skipped.includes(g.key)?'':'checked')+'><span>'+checkContext(g)+'</span></label>'+
+    btn('check-stock','Adjust','plain',g.key,'aria-label="Adjust '+checkContext(g)+'"')+'</div>').join('');
+  return dialogBody('Which meals did you cook?',empty('Uncheck any you skipped. To change amounts, review one meal at a time.')+
+    rows+btn('toggle-dinners','Skip all','plain')+'<p id="dinnerPreview" role="status"></p>'+
+    (purchases.length?empty('Sync your purchases before updating groceries.'):''),
+    footer('Save meals',!!purchases.length));
+}
+function saveDinners(){
+  const {used,cooked}=dinnerTotals($('#dialogForm'));
+  commit({action:'check-stock',meal:'dinners',used,day:home.stockDay},()=>{
+    const batch=home.revision;
+    render();
+    notify(cooked?'Meals checked · groceries updated':'Meals skipped · amounts kept',()=>restoreStock(batch),'Undo',true);
+  });
+}
 function stockReview(){
   const {id,ids,groups,group}=modal;
   if(!id&&!group){
+    if(groups.every(g=>g.key!=='inventory'&&g.key!=='earlier'))return dinnerSheet(groups);
     return dialogBody(groups.some(g=>g.key==='inventory')?'What to check?':'Which meal?',empty('Check one at a time. The others will stay here.')+
       groups.map(g=>btn('check-stock','<span>'+checkContext(g)+'<small>'+g.ids.map(k=>esc(foods[k])).join(', ')+'</small></span>'+icon('right',16),'pending-plan',g.key)).join(''));
   }
@@ -113,6 +161,7 @@ function usedAmount(fields,food){
 }
 document.addEventListener('input',e=>{
   const field=e.target;
+  if(field.closest('.dinner-row'))return previewDinners();
   if(field.matches('.stock-field input[data-left]')){
     const form=field.form;
     const inputs=[...form.querySelectorAll('[data-left]')];
@@ -133,6 +182,10 @@ function saveStockReview(fields){
   const {id,ids}=modal;
   if(id&&!fields)return finishLocal(id);
   if(purchases.length)return;
+  if(!ids){
+    if($('#dinnerPreview'))saveDinners();
+    return;
+  }
   const used=Object.fromEntries(ids.map(food=>[food,usedAmount(fields,food)]));
   const action=id?'use-stock':'check-stock';
   commit({action,id,used,meal:modal.group?.key,day:home.stockDay},()=>{

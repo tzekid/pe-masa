@@ -19,7 +19,7 @@ function groceryRow(row) {
   }
   const info = more.length ? '<small>'+more.join(' · ')+'</small>' : '';
   const count = (left || assumed) ? units(id,left || need)
-    : id==='seasoning' ? '' : extra ? units(id,extra)+' extra' : 'Covered';
+    : stockFor(id).check?'Check':id==='seasoning' ? '' : extra ? units(id,extra)+' extra' : 'Covered';
   const title = `<span><b>${foods[id]}</b>${info}</span><strong>${count}</strong>${icon('right',16)}`;
   const check=assumed?'':savingItem(id)?savingMark(foods[id]):left?tick('bought',id,false,'Buy '+quantity(id,left)):
     btn('stock',icon('edit',17),'square',id,'aria-label="Adjust '+esc(foods[id])+'"');
@@ -301,6 +301,7 @@ function handwrittenItems(){
 }
 function shoppingView(rows,left){
   const all=Object.values(rows);
+  const uncertain=all.filter(x=>!x.left&&!x.assumed&&stockFor(x.id).check);
   const covered=all.filter(x=>!x.left&&!x.assumed&&!stockFor(x.id).check);
   const basics=all.filter(x=>x.assumed).map(groceryRow).join('');
   const done=home.extras.filter(x=>x.done).length;
@@ -331,6 +332,7 @@ function shoppingView(rows,left){
       ${left?controls+shoppingGroups(all):purchases.length||check||handwritten?'':emptyList}
       ${pendingPurchases()}
       ${Object.keys(home.shoppingFor||{}).map(id=>btn('shop-recipe',esc(recipes[id].name)+' · Remove request','plain wide',id)).join('')}
+      ${completed('Awaiting a check',uncertain.length,uncertain.map(groceryRow).join(''))}
       ${completed('Covered & extra',covered.length,covered.map(groceryRow).join(''),!!leftovers&&!left)}
       ${completed('Bought extras',done,extra)}
       ${done?btn('clear-bought','Clear bought extras ('+done+')','plain wide','',''+(purchases.length?'disabled':'')):''}

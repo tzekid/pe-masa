@@ -42,6 +42,7 @@ static int check_stock(Request *r, J *h) {
     }
     bool check = eq(op, "check-stock");
     Str meal = str(c, "meal");
+    bool dinners = check && eq(meal, "dinners");
     Str id = str(c, "id");
     J *dish = card_id(id) ? get(get(h, "book"), id) : get(recipes, id);
     if (!yyjson_mut_is_obj(used) || (!check && !dish))
@@ -55,7 +56,9 @@ static int check_stock(Request *r, J *h) {
         if (check ? !get(v, "check") : !get(get(dish, "needs"), food))
             continue;
         J *question = get(v, "check");
-        if (check && *meal &&
+        if (dinners && (yes(question, "review") || get(check_parts(question), "earlier")))
+            continue;
+        if (check && *meal && !dinners &&
             !(yes(question, "review") ? eq(meal, "inventory") : get(check_parts(question), meal) != NULL))
             continue;
         I held = num(v, "held"), bought = num(v, "bought"), available = held + bought;
@@ -67,10 +70,12 @@ static int check_stock(Request *r, J *h) {
         if (!integer(get(used, food), 0, available))
             return reject(r, "Check your current amounts.");
         I count = num(used, food);
+        if (dinners && count > num(question, "amount"))
+            return reject(r, "Reopen groceries to check the earlier amounts.");
         put(before, food, clone_json(v));
         deduct(v, count);
         put(v, "counted", S(date_at(r->now, 0)));
-        if (check && *meal && !eq(meal, "inventory"))
+        if (check && *meal && !dinners && !eq(meal, "inventory"))
             remove_check(v, meal);
         else if (check)
             del(v, "check");

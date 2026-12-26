@@ -1059,3 +1059,19 @@ body.keyboard-open .foot:has([data-do=draft-publish]){display:none}
 
 .stock-field input[type=checkbox]{width:26px;height:26px;accent-color:var(--berry);margin:9px}
 .stock-field [data-do=still-have]{min-height:44px;padding-left:0}
+.stock-mode{display:flex;padding:4px;border-radius:18px;background:var(--oat);gap:3px}
+.stock-mode button{flex:1;min-height:44px;padding:5px;border-radius:15px;color:var(--muted);font-size:.94rem}
+.stock-mode [aria-pressed=true]{color:white;background:var(--deep)}
+.stock-summary{font-weight:680;margin:15px 0 10px}
+#balance,#dinnerPreview{padding:12px 14px;border-radius:14px;background:var(--petal);color:var(--deep);font-weight:680}
+.dinner-row,.dinner-row label{display:flex;align-items:center;gap:10px}
+.dinner-row{border-bottom:1px solid var(--line)}
+.dinner-row label{flex:1;padding-block:12px;min-height:54px;font-weight:680}
+.dinner-row input{width:24px;height:24px;flex:none;accent-color:var(--berry)}
+.dinner-row label:has(:not(:checked)[type=checkbox]){color:var(--muted);text-decoration:line-through}
+.dinner-row .plain{flex:none;padding-inline:5px}
+.stock-prompt.quiet-check{background:transparent;border-color:transparent;padding:5px 0;color:var(--muted);font-size:.92rem;min-height:44px}
+.stock-field [name=amount]+span{margin-left:5px}
+@media(max-width:739px){
+  body:has(.day-focus .due-tasks) #status:not(:empty){bottom:auto;top:calc(env(safe-area-inset-top) + 6px)}
+}

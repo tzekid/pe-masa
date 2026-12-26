@@ -173,6 +173,18 @@ static void overlapping_checks(void) {
     Request restored = save(1, undo, rev++, 200);
     CHECK(num(get(get(get(restored.out, "stock"), "eggs"), "check"), "amount") == 10 &&
           len(get(restored.out, "extras")) == 1);
+    // Confirm one dinner and skip the other in one write. Undo must
+    // restore both questions, including the meal we did not cook.
+    Request both = save(0,
+                        OBJ(K("action", S("check-stock")), K("meal", S("dinners")), K("day", S(today)),
+                            K("used", OBJ(K("eggs", N(5))))),
+                        rev++, 200);
+    eggs = get(get(both.out, "stock"), "eggs");
+    CHECK(!get(eggs, "check") && num(eggs, "bought") == 5);
+    J *undo_both = OBJ(K("action", S("restore-stock")), K("batch", N(rev)));
+    Request again = save(0, undo_both, rev++, 200);
+    eggs = get(get(again.out, "stock"), "eggs");
+    CHECK(num(get(eggs, "check"), "amount") == 10 && num(eggs, "bought") == 10);
     Request skipped = save(0,
                            OBJ(K("action", S("check-stock")), K("meal", S(yesterday)), K("day", S(today)),
                                K("used", OBJ(K("eggs", N(0))))),

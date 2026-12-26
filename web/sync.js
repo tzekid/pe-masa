@@ -34,10 +34,10 @@ function reviewNotice(){
   }else if(['cooking','stockReview','shopReview','clearBought','undoMeal'].includes(type)){
     affected=!same(home.stock,deferred.stock)||!same(home.meals,deferred.meals)||!same(home.extras,deferred.extras)||!same(home.shoppingFor,deferred.shoppingFor)||!same(home.book,deferred.book);
   }else if(type==='manual')affected=!same(home[modal.kind],deferred[modal.kind]);
-  else if(type==='stock')affected=!same(home.stock[modal.id],deferred.stock[modal.id])||!same(home.meals,deferred.meals);
+  else if(type==='stock')affected=!same(home.shoppingFor,deferred.shoppingFor)||!same(home.stock[modal.id],deferred.stock[modal.id])||!same(home.meals,deferred.meals);
   else if(type==='basket')affected=!same(home.stock,deferred.stock)||!same(home.extras,deferred.extras)||!same(home.meals,deferred.meals);
   if(!affected&&!waitingReview)return;
-  if(['cooking','stockReview','shopReview','clearBought','undoMeal'].includes(type)||type==='editor'||type==='card'||type==='removeCard'||(type==='dishEdit'&&!tasting(modal.id))){
+  if(['stock','cooking','stockReview','shopReview','clearBought','undoMeal'].includes(type)||type==='editor'||type==='card'||type==='removeCard'||(type==='dishEdit'&&!tasting(modal.id))){
     waitingReview=true;
     sheet.querySelectorAll('.foot button.primary,[data-do=finish-only],[data-do=keep-stock]').forEach(button=>button.disabled=true);
   }
@@ -185,7 +185,8 @@ function canMerge(change,old,fresh){
   if(change.key)return same(old.meals[change.key],fresh.meals[change.key])&&same(old.book,fresh.book);
   if(change.action?.startsWith('card.'))return same(old.book,fresh.book)&&same(old.meals,fresh.meals);
   if(change.kind)return same(old[change.kind],fresh[change.kind]);
-  if(change.action==='stock')return same(old.stock[change.id],fresh.stock[change.id])&&same(old.meals,fresh.meals);
+  if(change.action==='stock')return same(old.stock[change.id],fresh.stock[change.id])&&
+    same(old.meals,fresh.meals)&&same(old.shoppingFor,fresh.shoppingFor)&&old.stockDay===fresh.stockDay;
   return false;
 }
 async function commit(change,after=()=>render()){

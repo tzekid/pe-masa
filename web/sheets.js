@@ -112,6 +112,9 @@ function removalSheet() {
   return dialogBody(request?'Close this suggestion?':'Cancel this meal?',`<p>${detail}</p>${yes}`+
     (request && m.agreed ? '' : btn('apart','Eating separately','secondary wide')));
 }
+function stockUnits(id,n){
+  return n+' '+(id==='eggs'?(n===1?'egg':'eggs'):id==='lemon'?(n===1?'lemon':'lemons'):'g');
+}
 function stockSheet() {
   const row = groceries()[modal.id];
   const {id,held,bought,need,assumed,source} = row;
@@ -123,18 +126,27 @@ function stockSheet() {
     btn('add-pack','+1 pack ('+pack.amount+' '+pack.unit+')','chip',pack.amount):'';
   const store = product ? link('https://www.rewe.de/shop/p/'+product[1],'REWE · '+product[0],'product') : '';
   const pending=stockFor(id).check;
-  const note=pending?'<p class="hint" id="countNote">Enter what you have now. Saving settles all checks for this ingredient.</p>':'';
-  if (id==='seasoning') return dialogBody(foods[id],sources+note+
+  if(id==='seasoning')return dialogBody(foods[id],sources+
+    (pending?empty('Saving settles the earlier check.'):'')+
     group('season','Salt and pepper',[['have','At home'],['buy','To buy'],['bought','Bought']],modal.season),footer('Save'));
-  function field(name,title,value) {
-    return `<label class="line stock-field">${title}<span><input type="number" step="1" min="0" max="99999" inputmode="numeric" name="${name}" value="${value}" required> ${unit}</span></label>`;
-  }
-  return dialogBody(foods[id],sources + note + (need?'':empty('No longer needed for a planned meal.'))+
-    (assumed?empty('Assumed at home. Enter your actual quantities to track this item.'):'')+
-    field('held','Already at home',assumed?need:held)+ field('bought','Bought',bought)+
-    (['sumac','paprika'].includes(id)?'<label class="line"><input type="checkbox" name="basic" '+(assumed?'checked':'')+'>Keep as a pantry basic</label>':'')+
-    `<p id="balance" role="status"></p><div class="line pack-tools">${add}${need?btn('covered','Have enough','plain'):''}${held||bought?btn('stock-empty','None left','plain'):''}${store}</div>`,
-    footer(pending?'Save current count':'Save quantities'));
+  const buying=modal.mode==='add';
+  const option=(key,text)=>btn('stock-mode',text,'',key,'aria-pressed="'+(modal.mode===key)+'"');
+  const modes='<div class="stock-mode" role="group" aria-label="Update groceries">'+
+    option('add','Add purchase')+option('count','Count at home')+'</div>';
+  const context=(assumed?'Pantry basic':stockUnits(id,held+bought)+' recorded')+(need?' · '+stockUnits(id,need)+' needed':'');
+  const note=pending?'<p class="hint" id="countNote">'+(buying?'The earlier check stays open.':'This replaces the saved total and settles earlier checks.')+'</p>':'';
+  const basic=!buying&&['sumac','paprika','oil','fryingOil','sunflower'].includes(id)?
+    '<label class="line stock-field"><span>Keep as a pantry basic</span><input type="checkbox" name="basic" '+(modal.basic?'checked':'')+'></label>':'';
+  const how=unit==='g'?'How much':'How many';
+  const field='<label class="line stock-field"><span>'+how+(buying?' did you buy?':' do you have now?')+
+    '</span><span><input type="number" step="1" min="'+(buying?1:0)+'" max="'+(buying?99999-bought:199998)+
+    '" inputmode="numeric" name="amount" value="'+esc(modal[modal.mode])+'" required> <span>'+unit+'</span></span></label>';
+  const tools=buying?(row.left&&(!add||pack.amount!==row.left)?btn('buy-needed','Buy '+stockUnits(id,row.left),'chip'):'')+add:
+    (need?btn('covered','Have enough','chip'):'')+btn('stock-empty','None left','chip');
+  return dialogBody(foods[id],modes+'<p class="stock-summary">'+context+'</p>'+field+
+    '<div class="line pack-tools">'+tools+'</div>'+basic+'<p id="balance" role="status"></p>'+note+
+    (assumed&&buying?empty('Adding a purchase starts tracking this item by quantity.'):'')+
+    (buying?store:'')+sources,footer(buying?'Add purchase':'Save current count'));
 }
 function manualSheet() {
   const {kind,index,who,text} = modal;

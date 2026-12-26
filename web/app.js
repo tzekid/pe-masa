@@ -171,6 +171,7 @@ function show(next) {
   }
   if (modal.type==='copy') $('#copyText').select();
   if (modal.type==='stock') updateBalance();
+  if ($('#dinnerPreview'))previewDinners();
 }
 function editMeal(key,mode,id) {
   const current = selected(thread(key));
@@ -184,38 +185,39 @@ function plan(date,id) {
   const free = [2,0,1].find(i=>(date!==first||hours[i]>=clock())&&!present(thread(date+'/'+i)));
   show({type:'planner',date,slot:id ? 2 : free ?? 2,id});
 }
-function updateBalance(edit='') {
-  if (!$('#balance')) return;
-  const {held,bought} = $('#dialogForm').elements;
-  const {id,need} = groceries()[modal.id];
-  // A pack adds a purchase. Typing a count explicitly reconciles this food.
-  // A correction applies to the whole count, even if a pack follows it.
-  if(edit==='count')modal.counted=true;
-  modal.pack=edit==='pack'&&!modal.counted;
-  const note=$('#countNote');
-  if(note){
-    note.textContent=modal.pack?'Adding a pack keeps the earlier check open.':'Enter what you have now. Saving settles all checks for this ingredient.';
-    $('#dialogForm .foot .primary').textContent=modal.pack?'Save purchase':'Save current count';
-  }
-  const left=need-Number(held.value)-Number(bought.value);
-  $('#balance').textContent = left===0?'All covered':units(id,Math.abs(left))+(left>0?' to buy':' extra');
+function updateBalance() {
+  if(!$('#balance'))return;
+  const {amount,basic}=$('#dialogForm').elements;
+  const {id,need}=groceries()[modal.id];
+  const add=modal.mode==='add', submit=$('#dialogForm .foot .primary');
+  amount.disabled=!!basic?.checked;
+  submit.disabled=waitingReview||!amount.validity.valid;
+  const n=amount.valueAsNumber, total=n+(add?onHand(id):0);
+  const left=need-total;
+  submit.textContent=add?(amount.validity.valid?'Add '+stockUnits(id,n):'Add purchase'):
+    basic?.checked?'Keep as a pantry basic':'Save current count';
+  $('#balance').textContent=basic?.checked?'Always treated as in stock.':
+    !amount.validity.valid?(amount.value?'Enter a whole number from '+amount.min+' to '+amount.max+'.':'Enter just what you bought.'):
+    stockUnits(id,total)+(add?' after purchase':' at home')+
+      (!need?'':left===0?' · All covered':' · '+units(id,Math.abs(left))+(left>0?' to buy':' extra'));
 }
 function updateStock(id,values) {
   focusedItem=id;
   const previous=stockFor(id);
-  const recount=!!previous.check&&!modal.pack;
+  const recount=!!previous.check;
   commit({action:'stock',id,stock:values,recount,day:home.stockDay},()=>{
     const batch=home.revision;
     render();
-    notify((!recount&&values.bought>previous.bought?'Bought ':'Updated ')+foods[id],
-      recount?()=>restoreStock(batch):()=>undoPurchase(id,previous,values),'Undo',true);
+    notify('Updated '+foods[id],recount?()=>restoreStock(batch):()=>undoPurchase(id,previous,values),'Undo',true);
   });
 }
 function editStock(id) {
+  if(purchases.some(p=>p.key===id))return notify('Sync this purchase before changing it.');
   if(wide.matches)repaintAfterSheet=true;
   focusedItem=id;
   const row=groceries()[id];
-  show({type:'stock',id,season:row.assumed?'have':row.bought?'bought':'buy'});
+  show({type:'stock',id,mode:row.left?'add':'count',add:'',count:onHand(id),basic:row.assumed,
+    season:row.assumed?'have':row.bought?'bought':'buy'});
 }
 function listName() { return listTab==='Tasks'?'tasks':'extras'; }
 async function copyList() {
@@ -265,6 +267,12 @@ function handle(action,value,anchor,rev) {
     case 'tab': if(value==='Places')book.focus=''; if(value==='Lists')listTab=purchases.length?'Groceries':preferredList(); go(value); break;
     case 'meal-used': modal.key=value;show();break;
     case 'finish-only': if(!waitingReview&&!purchases.length)submitCooking(null,true);break;
+    case 'toggle-dinners': {
+      const boxes=[...sheet.querySelectorAll('.dinner-row input')];
+      const check=!boxes.some(box=>box.checked);
+      boxes.forEach(box=>box.checked=check);
+      previewDinners();break;
+    }
     case 'check-stock':return openStockReview(value);
     case 'still-have': {
       const field=$('#dialogForm').elements.namedItem(value);
@@ -381,22 +389,20 @@ function handle(action,value,anchor,rev) {
     }
     case 'list-lines':
       return addRecipeLines(thread(value).agreed.id,value,()=>{render();notify('Added recipe ingredients')});
-    case 'stock-empty': {
+    case 'stock-mode': {
+      if(waitingReview||value===modal.mode)break;
       const fields=$('#dialogForm').elements;
-      fields.held.value=fields.bought.value=0;
+      modal[modal.mode]=fields.amount.value;
+      if(fields.basic)modal.basic=fields.basic.checked;
+      modal.mode=value;
+      show();break;
+    }
+    case 'stock-empty': case 'covered': case 'buy-needed': case 'add-pack': {
+      const fields=$('#dialogForm').elements,row=groceries()[modal.id];
       if(fields.basic)fields.basic.checked=false;
-      updateBalance('count');break;
-    }
-    case 'add-pack': {
-      const field=$('#dialogForm').elements.bought;
-      field.value=Number(field.value)+Number(value);
-      updateBalance('pack');break;
-    }
-    case 'covered': {
-      const fields=$('#dialogForm').elements;
-      fields.held.value=Math.max(0,groceries()[modal.id].need-Number(fields.bought.value));
-      updateBalance('count');
-      break;
+      fields.amount.value=action==='stock-empty'?0:action==='covered'?row.need:
+        action==='buy-needed'?row.left:Number(fields.amount.value)+Number(value);
+      updateBalance();break;
     }
     case 'copy': copyList(); break;
     case 'share-list': shareText(shoppingText());break;
@@ -453,10 +459,16 @@ function submitSheet(form) {
       return decision('propose',to,to===key?meal:{...meal,from:key});
     }
     case 'stock': {
-      const {id,season}=modal;
-      return updateStock(id,id==='seasoning'
-        ? {held:0,bought:season==='bought'?groceries()[id].need:0,assumed:season==='have'}
-        : {held:Number(fields.held.value),bought:Number(fields.bought.value),assumed:!!fields.basic?.checked});
+      const {id,season,mode}=modal;
+      const row=groceries()[id];
+      if(id==='seasoning')return updateStock(id,{held:0,bought:season==='bought'?row.need:0,assumed:season==='have'});
+      const n=fields.amount.valueAsNumber;
+      if(mode==='add'){
+        closeSheet();
+        return buyStock(row,n);
+      }
+      const assumed=!!fields.basic?.checked,total=assumed?0:n;
+      return updateStock(id,{held:Math.min(99999,total),bought:Math.max(0,total-99999),assumed});
     }
     case 'manual': {
       const {kind,index,who}=modal;
@@ -517,7 +529,7 @@ document.addEventListener('input',event=>{
       for (const b of form.querySelectorAll('[data-do="hour"]')) b.setAttribute('aria-pressed',String(b.dataset.value===modal.time));
       break;
     }
-    case 'held': case 'bought': case 'basic': updateBalance('count'); break;
+    case 'amount': case 'basic': if(modal?.type==='stock')updateBalance(); break;
   }
 });
 document.addEventListener('submit',event=>{
