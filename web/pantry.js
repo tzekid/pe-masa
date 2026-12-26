@@ -85,30 +85,40 @@ function reviewBalance(id){
 function seasoningField(have=true){
   return '<label class="line stock-field"><span>'+esc(foods.seasoning)+'<small>Still have some</small></span><input type="checkbox" name="seasoning" '+(have?'checked':'')+'></label>';
 }
-// Preview the same capped quantities that will be sent in a single save.
-// Never infer use from an old count or take more than the earlier balance.
+// Estimates stop at the old balance. Only an explicit increase can
+// spend more, and the two meals together must fit the recorded total.
 function dinnerTotals(form){
-  const used={};
+  const used={},increase={},extraUsed={},errors=[];
   let cooked=0;
   for(const [i,g] of modal.groups.entries()){
     const selected=form.elements.namedItem('meal'+i).checked;
     if(selected)cooked++;
     for(const food of g.ids){
       const check=stockFor(food).check;
-      const standard=food==='seasoning'?0:check.parts?.[g.key]?.amount??check.amount;
+      const standard=food==='seasoning'?0:Math.min(check.amount,check.parts?.[g.key]?.amount??check.amount);
       const amount=modal.adjusted[g.key]?.[food]??standard;
-      used[food]=Math.min(onHand(food),check.amount,(used[food]||0)+(selected?amount:0));
+      used[food]=(used[food]||0)+(selected?amount:0);
+      if(selected&&amount>standard)increase[food]=(increase[food]||0)+amount-standard;
     }
   }
-  return {used,cooked};
+  for(const [food,n] of Object.entries(used)){
+    const earlier=stockFor(food).check.amount;
+    if(!increase[food])used[food]=Math.min(n,earlier);
+    else if(n>onHand(food)||n>earlier+increase[food]){
+      const limit=Math.min(onHand(food),earlier+increase[food]);
+      errors.push(foods[food]+' · '+stockUnits(food,n)+' across meals, '+stockUnits(food,limit)+' available. Adjust a meal before saving.');
+    }else if(n>earlier)extraUsed[food]=n-earlier;
+  }
+  return {used,cooked,extraUsed,errors};
 }
 function previewDinners(){
-  const form=$('#dialogForm'),{used,cooked}=dinnerTotals(form);
+  const form=$('#dialogForm'),{used,cooked,errors}=dinnerTotals(form);
   modal.skipped=modal.groups.filter((g,i)=>!form.elements.namedItem('meal'+i).checked).map(g=>g.key);
   const items=Object.entries(used).filter(([,n])=>n).map(([id,n])=>quantity(id,n));
-  $('#dinnerPreview').textContent=items.length?'Using '+items.join(', '):'All amounts stay the same.';
-  const skipped=modal.groups.length-cooked;
-  form.querySelector('.foot .primary').textContent='Save'+(cooked?' · '+cooked+' cooked':'')+(skipped?' · '+skipped+' skipped':'');
+  $('#dinnerPreview').textContent=errors.length?errors.join(' '):items.length?'Using '+items.join(', '):'All amounts stay the same.';
+  const skipped=modal.groups.length-cooked,save=form.querySelector('.foot .primary');
+  save.disabled=waitingReview||!!purchases.length||!!errors.length;
+  save.textContent='Save'+(cooked?' · '+cooked+' cooked':'')+(skipped?' · '+skipped+' skipped':'');
   form.querySelector('[data-do=toggle-dinners]').textContent=cooked?'Skip all':'Select all';
 }
 function dinnerSheet(groups){
@@ -121,8 +131,9 @@ function dinnerSheet(groups){
     footer('Save meals',!!purchases.length));
 }
 function saveDinners(){
-  const {used,cooked}=dinnerTotals($('#dialogForm'));
-  commit({action:'check-stock',meal:'dinners',used,day:home.stockDay},()=>{
+  const {used,extraUsed,cooked,errors}=dinnerTotals($('#dialogForm'));
+  if(errors.length)return;
+  commit({action:'check-stock',meal:'dinners',used,extraUsed,day:home.stockDay},()=>{
     const batch=home.revision;
     render();
     notify(cooked?'Meals checked · groceries updated':'Meals skipped · amounts kept',()=>restoreStock(batch),'Undo',true);
@@ -149,12 +160,11 @@ function stockReview(){
     if(food==='seasoning')return seasoningField(!adjusted);
     const check=stockFor(food).check;
     const amount=id?recipes[id].needs[food]:check.parts?.[group.key]?.amount??check.amount;
-    const limit=modal.batch?Math.min(total,check.amount):total;
     const count=adjusted??(inventory?0:Math.min(total,id?amount:Math.min(check.amount,amount)));
     const suffix=units(food,1).endsWith(' g')?' g':'';
     const name=esc(foods[food]),shown=total+suffix;
     const sub=inventory?(added?'Earlier · '+shown+'<br>Keeping '+added+suffix+' just bought':'Last count · '+shown):shown+' recorded · <output>'+ (total-count)+suffix+' left</output>';
-    const input='<input type="number" inputmode="numeric" name="'+food+'" aria-label="'+name+(inventory?' left':' used')+(suffix?' in grams':'')+'" min="0" max="'+limit+'" value="'+count+'" '+(inventory?'data-left':'data-unit="'+suffix+'"')+' required>';
+    const input='<input type="number" inputmode="numeric" name="'+food+'" aria-label="'+name+(inventory?' left':' used')+(suffix?' in grams':'')+'" min="0" max="'+total+'" value="'+count+'" '+(inventory?'data-left':'data-unit="'+suffix+'"')+' required>';
     if(inventory)return '<div class="line stock-field"><span>'+name+'<small>'+sub+'</small>'+
       btn('still-have','Keep '+shown,'plain',food)+'</span><span>'+input+suffix+'</span></div>';
     return '<label class="line stock-field"><span>'+name+'<small>'+sub+'</small></span><span>'+input+suffix+'</span></label>';

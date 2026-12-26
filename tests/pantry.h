@@ -185,6 +185,25 @@ static void overlapping_checks(void) {
     Request again = save(0, undo_both, rev++, 200);
     eggs = get(get(again.out, "stock"), "eggs");
     CHECK(num(get(eggs, "check"), "amount") == 10 && num(eggs, "bought") == 10);
+    // Two planned portions of five can actually use seven and five.
+    // The automatic estimate alone cannot take the extra two.
+    J *twelve = OBJ(K("action", S("stock")), K("id", S("eggs")),
+                    K("stock", OBJ(K("held", N(0)), K("bought", N(12)))));
+    save(0, twelve, rev++, 200);
+    J *actual = OBJ(K("action", S("check-stock")), K("meal", S("dinners")), K("day", S(today)),
+                    K("used", OBJ(K("eggs", N(12)))));
+    save(0, clone_json(actual), rev, 422);
+    put(actual, "extraUsed", OBJ(K("eggs", N(2))));
+    Request ate = save(0, actual, rev++, 200);
+    CHECK(num(get(get(ate.out, "stock"), "eggs"), "bought") == 0);
+    Request reset = save(0, OBJ(K("action", S("restore-stock")), K("batch", N(rev))), rev, 200);
+    rev++;
+    eggs = get(get(reset.out, "stock"), "eggs");
+    CHECK(num(eggs, "bought") == 12 && num(get(eggs, "check"), "amount") == 10);
+    save(0,
+         OBJ(K("action", S("stock")), K("id", S("eggs")),
+             K("stock", OBJ(K("held", N(0)), K("bought", N(10))))),
+         rev++, 200);
     Request skipped = save(0,
                            OBJ(K("action", S("check-stock")), K("meal", S(yesterday)), K("day", S(today)),
                                K("used", OBJ(K("eggs", N(0))))),

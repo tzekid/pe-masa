@@ -70,7 +70,11 @@ static int check_stock(Request *r, J *h) {
         if (!integer(get(used, food), 0, available))
             return reject(r, "Check your current amounts.");
         I count = num(used, food);
-        if (dinners && count > num(question, "amount"))
+        // An automatic estimate cannot consume later purchases. Require
+        // the exact adjustment for this food as well as a valid total.
+        I planned = num(question, "amount");
+        if (dinners && count > planned &&
+            !integer(get(get(c, "extraUsed"), food), count - planned, count - planned))
             return reject(r, "Reopen groceries to check the earlier amounts.");
         put(before, food, clone_json(v));
         deduct(v, count);
